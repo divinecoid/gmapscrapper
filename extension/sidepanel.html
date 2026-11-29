@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GMaps Scraper</title>
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <header>
+    <h1>GMaps Scraper</h1>
+    <span id="server-status" class="badge">Mengecek...</span>
+  </header>
+
+  <div id="offline" class="notice" hidden>
+    Server Go belum jalan. Jalankan di terminal:
+    <code>cd backend; go run .</code>
+  </div>
+
+  <form id="form">
+    <label for="queries">Kata kunci (satu per baris, maks. 50)</label>
+    <textarea id="queries" rows="4" placeholder="pabrik plastik batuceper&#10;pabrik plastik cikupa" required></textarea>
+    <button type="button" id="from-tab" class="secondary">Tambah dari tab Google Maps aktif</button>
+
+    <div id="area" class="area" hidden>
+      <span id="area-text"></span>
+      <button type="button" id="area-clear" class="link">hapus</button>
+    </div>
+
+    <div class="row">
+      <div>
+        <label for="max">Maks. per kata kunci</label>
+        <input id="max" type="number" min="1" max="500" value="50" required>
+      </div>
+      <div>
+        <label for="concurrency">Tab paralel</label>
+        <input id="concurrency" type="number" min="1" max="5" value="2" required>
+      </div>
+    </div>
+
+    <label class="check">
+      <input id="show-browser" type="checkbox">
+      Tampilkan jendela browser
+    </label>
+
+    <details>
+      <summary>Pengaturan server</summary>
+      <label for="port">Port</label>
+      <input id="port" type="number" min="1" max="65535" value="8787" required>
+    </details>
+
+    <div class="row">
+      <button type="submit" id="start" disabled>Mulai scrape</button>
+      <button type="button" id="stop" class="danger" disabled>Stop</button>
+    </div>
+  </form>
+
+  <p id="error" class="error" role="alert" hidden></p>
+
+  <section id="database">
+    <p><strong id="db-total">Database: -</strong></p>
+    <p id="db-path" class="muted"></p>
+    <div class="row">
+      <button type="button" id="all-xlsx" class="secondary" disabled>Excel (semua data)</button>
+      <button type="button" id="all-csv" class="secondary" disabled>CSV (semua data)</button>
+    </div>
+  </section>
+
+  <section id="job" hidden>
+    <p id="message" aria-live="polite"></p>
+    <progress id="progress" max="1" value="0"></progress>
+    <p id="counts" class="muted"></p>
+    <ul id="warnings" class="error"></ul>
+    <div class="row">
+      <button type="button" id="export-xlsx" class="secondary">Excel (data baru)</button>
+      <button type="button" id="export-csv" class="secondary">CSV (data baru)</button>
+    </div>
+    <ol id="results"></ol>
+  </section>
+
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>

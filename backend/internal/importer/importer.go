@@ -1,0 +1,145 @@
+// Package importer memasukkan file CSV hasil export ke database.
+package importer
+
+import (
+	"bufio"
+	"encoding/csv"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"gmapscraper/internal/scraper"
+	"gmapscraper/internal/store"
+)
+
+// Summary adalah hasil import satu file.
+type Summary struct {
+	Read      int // baris data di file
+	Inserted  int
+	Duplicate int // sudah ada di database
+	Invalid   int // ditolak validasi
+}
+
+// Nama kolom sesuai header export.
+const (
+	colName    = "Nama Bisnis"
+	colAddress = "Alamat"
+	colWebsite = "Website"
+	colPhone   = "Nomor Telepon"
+	colURL     = "Link Google Maps"
+	colCreated = "Created At" // tidak ada di file versi lama
+)
+
+// File mengimpor satu CSV. Aman dijalankan berulang: data yang sudah ada
+// dilewati.
+func File(db *store.Store, path string) (Summary, error) {
+	var sum Summary
+	f, err := os.Open(path)
+	if err != nil {
+		return sum, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return sum, err
+	}
+	places, err := Parse(f, fallbackTime(path, info.ModTime()))
+	if err != nil {
+		return sum, fmt.Errorf("%s: %w", path, err)
+	}
+
+	for _, p := range places {
+		sum.Read++
+		_, inserted, err := db.Insert(p)
+		switch {
+		case errors.Is(err, store.ErrInvalid):
+			sum.Invalid++
+		case err != nil:
+			return sum, fmt.Errorf("%s baris %d: %w", path, sum.Read+1, err)
+		case inserted:
+			sum.Inserted++
+		default:
+			sum.Duplicate++
+		}
+	}
+	return sum, nil
+}
+
+// fallbackTime menentukan Created At untuk file tanpa kolom itu: waktu scrape
+// yang ada di nama file ("20261129-153840-503_...csv"), atau waktu file diubah.
+func fallbackTime(path string, modTime time.Time) time.Time {
+	const layout = "20060102-150405"
+	name := filepath.Base(path)
+	if len(name) >= len(layout) {
+		if t, err := time.ParseInLocation(layout, name[:len(layout)], time.Local); err == nil {
+			return t
+		}
+	}
+	return modTime
+}
+
+// Parse membaca CSV hasil export. fallback dipakai kalau Created At tidak ada.
+func Parse(r io.Reader, fallback time.Time) ([]scraper.Place, error) {
+	br := bufio.NewReader(r)
+	if bom, err := br.Peek(3); err == nil && string(bom) == "\xEF\xBB\xBF" {
+		_, _ = br.Discard(3)
+	}
+	cr := csv.NewReader(br)
+
+	header, err := cr.Read()
+	if err != nil {
+		return nil, fmt.Errorf("gagal membaca header: %w", err)
+	}
+	column := make(map[string]int, len(header))
+	for i, h := range header {
+		column[strings.TrimSpace(h)] = i
+	}
+	for _, required := range []string{colName, colAddress, colWebsite, colPhone, colURL} {
+		if _, ok := column[required]; !ok {
+			// Excel berbahasa Indonesia menyimpan CSV dengan pemisah ";".
+			return nil, fmt.Errorf("kolom %q tidak ada (file harus hasil export aplikasi ini, dipisah koma)", required)
+		}
+	}
+
+	var places []scraper.Place
+	for line := 2; ; line++ {
+		record, err := cr.Read()
+		if err == io.EOF {
+			return places, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		cell := func(name string) string {
+			i, ok := column[name]
+			if !ok {
+				return ""
+			}
+			return unescapeCell(record[i])
+		}
+		p := scraper.Place{
+			Name: cell(colName), Address: cell(colAddress), Website: cell(colWebsite),
+			Phone: cell(colPhone), MapsURL: cell(colURL), CreatedAt: fallback,
+		}
+		if created := cell(colCreated); created != "" {
+			p.CreatedAt, err = time.ParseInLocation("2006-01-02 15:04:05", created, time.Local)
+			if err != nil {
+				return nil, fmt.Errorf("baris %d: format Created At %q tidak dikenali", line, created)
+			}
+		}
+		places = append(places, p)
+	}
+}
+
+// unescapeCell membuang tanda ' yang ditambahkan saat export untuk mencegah
+// CSV injection.
+func unescapeCell(s string) string {
+	if len(s) >= 2 && s[0] == '\'' && strings.ContainsRune("=+-@\t\r", rune(s[1])) {
+		return s[1:]
+	}
+	return s
+}

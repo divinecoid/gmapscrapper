@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "GMaps Scraper",
+  "version": "1.0.0",
+  "description": "Kumpulkan nama bisnis, alamat, website, dan nomor telepon dari Google Maps lewat server Go lokal.",
+  "minimum_chrome_version": "116",
+  "permissions": ["sidePanel", "storage"],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "https://www.google.com/maps/*",
+    "https://www.google.co.id/maps/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Buka GMaps Scraper"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  }
+}

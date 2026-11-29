@@ -1,0 +1,4 @@
+*.exe
+backend/output/
+backend/data/
+backend/.env
