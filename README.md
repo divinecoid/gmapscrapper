@@ -2,7 +2,7 @@
 
 Mengumpulkan **nama bisnis, alamat, website, dan nomor telepon** dari Google Maps.
 
-- `backend/`: server Go. Menjalankan Chrome (headless) lewat [chromedp](https://github.com/chromedp/chromedp) untuk scraping, menyimpan hasilnya ke PostgreSQL, lalu menyediakan API lokal dan export CSV/Excel.
+- `backend/`: server Go. Menjalankan Chrome (headless) lewat [chromedp](https://github.com/chromedp/chromedp) untuk scraping, menyimpan hasilnya ke PostgreSQL, lalu menyediakan API dan export CSV/Excel. Bisa dijalankan di komputer sendiri atau di server.
 - `extension/`: extension Chrome/Edge (side panel) sebagai tampilannya. Tidak perlu build.
 
 ## Kebutuhan
@@ -11,7 +11,33 @@ Mengumpulkan **nama bisnis, alamat, website, dan nomor telepon** dari Google Map
 - Google Chrome atau Microsoft Edge (versi 116+)
 - PostgreSQL 12 atau lebih baru
 
-## Cara pakai
+## Deploy ke server (Dokploy)
+
+[docker-compose.yml](docker-compose.yml) menjalankan aplikasi (beserta Chromium) dan PostgreSQL-nya.
+
+1. Buat record DNS `A` untuk domain aplikasi (misalnya `gmaps.divine.co.id`) ke IP server.
+2. Di Dokploy, buat service **Compose** dari repository ini, branch `main`, compose path `./docker-compose.yml`.
+3. Tab **Environment**, isi `API_TOKEN` dan `POSTGRES_PASSWORD`. Buat masing-masing nilai acak dengan perintah ini:
+
+   ```powershell
+   $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString('x2') })
+   ```
+
+4. Tab **Domains**, tambah domain untuk service `app`, port `8787`, HTTPS dengan Let's Encrypt.
+5. Klik **Deploy**.
+6. Di extension, buka **Pengaturan server**, isi `https://gmaps.divine.co.id` dan token tadi.
+7. Untuk memindahkan data lama, klik **Import CSV ke database** dan pilih file CSV-nya.
+
+Hal yang perlu diperhatikan:
+
+- Siapa pun yang punya `API_TOKEN` bisa menjalankan scraping dan mengunduh seluruh data. Jangan commit atau bagikan sembarangan.
+- Extension hanya diberi izin untuk `*.divine.co.id`. Untuk domain lain, tambahkan di `host_permissions` pada `extension/manifest.json`.
+- `POSTGRES_PASSWORD` hanya dipakai saat database pertama kali dibuat. Data ada di volume `pgdata`; backup volume atau pakai `pg_dump`.
+- IP server (data center) lebih mudah terkena CAPTCHA dari Google dibanding koneksi rumah.
+- Chrome di container berjalan tanpa sandbox bawaannya (sebagai user biasa).
+- Opsi "Tampilkan jendela browser" tidak tersedia di server.
+
+## Cara pakai di komputer sendiri
 
 ### 1. Atur koneksi database, lalu jalankan server
 
@@ -28,9 +54,9 @@ Opsi:
 
 | Flag | Default | Fungsi |
 |---|---|---|
-| `-port` | `8787` | Port server. Samakan dengan "Pengaturan server" di extension. |
-| `-chrome` | otomatis | Path `chrome.exe` atau `msedge.exe`. |
-| `-env` | `.env` | File pengaturan koneksi PostgreSQL. Variabel environment yang sudah ada didahulukan. |
+| `-listen` | `127.0.0.1:8787` | Alamat server (env `LISTEN_ADDR`). Samakan dengan "Pengaturan server" di extension. Selain loopback wajib memakai env `API_TOKEN`. |
+| `-chrome` | otomatis | Path `chrome.exe` atau `msedge.exe` (env `CHROME_PATH`). |
+| `-env` | `.env` | File pengaturan. Variabel environment yang sudah ada didahulukan. |
 | `-import` | | Import file CSV ke database lalu keluar. |
 
 ### 2. Pasang extension
@@ -96,6 +122,8 @@ cd backend
 go run . -import "output/*.csv"
 ```
 
+Bisa juga lewat tombol **Import CSV ke database** di extension (maks. 20 MB per file).
+
 File lama yang belum punya kolom Created At memakai waktu scrape dari nama filenya. CSV yang sudah disimpan ulang oleh Excel dengan pemisah `;` tidak bisa diimport.
 
 Untuk Excel, pakai **Download Excel**: nomor telepon disimpan sebagai teks. Di CSV, isi yang diawali `=`, `+`, `-`, atau `@` diberi tanda `'` di depannya supaya tidak dijalankan sebagai rumus.
@@ -111,7 +139,8 @@ Untuk Excel, pakai **Download Excel**: nomor telepon disimpan sebagai teks. Di C
 
 | Gejala | Solusi |
 |---|---|
-| "Server mati" di extension | Pastikan `go run .` masih jalan dan port-nya sama. |
+| "Server mati" di extension | Pastikan server (`go run .` atau container) jalan dan alamatnya benar. |
+| "Token salah" di extension | Samakan token di Pengaturan server dengan `API_TOKEN` di server. |
 | "gagal terhubung ke PostgreSQL" | Pastikan service PostgreSQL jalan dan isi `backend/.env` benar. |
 | Lupa password PostgreSQL | Jalankan `tools/reset-postgres-password.ps1` di PowerShell "Run as administrator". Aplikasi lain yang memakai user yang sama harus ikut diperbarui password-nya. |
 | "gagal menjalankan Chrome/Edge" | Jalankan dengan `go run . -chrome "C:\path\ke\chrome.exe"`. |

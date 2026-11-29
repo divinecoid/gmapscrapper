@@ -35,6 +35,9 @@ type Options struct {
 	Concurrency int
 	ShowBrowser bool
 	ChromePath  string // kosong = deteksi otomatis
+	// NoSandbox mematikan sandbox Chrome. Hanya untuk container, yang tidak
+	// mengizinkan sandbox tersebut.
+	NoSandbox bool
 	// Known melaporkan tempat yang datanya sudah dimiliki, supaya detailnya
 	// tidak diambil lagi. Boleh nil.
 	Known func(mapsURL string) bool
@@ -120,6 +123,9 @@ func allocatorOptions(opt Options) []chromedp.ExecAllocatorOption {
 		chromedp.Flag("blink-settings", "imagesEnabled=false"),
 		chromedp.WindowSize(1366, 900),
 	)
+	if opt.NoSandbox {
+		opts = append(opts, chromedp.NoSandbox)
+	}
 	if path := browserPath(opt.ChromePath); path != "" {
 		opts = append(opts, chromedp.ExecPath(path))
 	}

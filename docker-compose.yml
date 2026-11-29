@@ -1,0 +1,52 @@
+# Deploy server (Dokploy atau Docker Compose biasa). Wajib mengisi dua variabel
+# environment: API_TOKEN dan POSTGRES_PASSWORD (lihat .env.example).
+#
+# Port tidak dipublikasikan ke host. Akses dari luar lewat reverse proxy dengan
+# HTTPS (di Dokploy: tab Domains, service "app", port 8787).
+services:
+  app:
+    build: ./backend
+    restart: unless-stopped
+    init: true # membersihkan proses sisa Chrome
+    shm_size: 1gb
+    environment:
+      API_TOKEN: ${API_TOKEN:?API_TOKEN belum diisi}
+      PGHOST: gmaps-db
+      PGPORT: "5432"
+      PGUSER: gmaps
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD belum diisi}
+      PGDATABASE: gmapscraper
+      PGSSLMODE: disable # koneksi hanya lewat jaringan internal
+      TZ: Asia/Jakarta
+    expose:
+      - "8787"
+    depends_on:
+      gmaps-db:
+        condition: service_healthy
+    networks:
+      - internal
+
+  # Namanya dibuat khusus supaya tidak tertukar dengan database stack lain.
+  gmaps-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: gmaps
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD belum diisi}
+      POSTGRES_DB: gmapscraper
+      TZ: Asia/Jakarta
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U gmaps -d gmapscraper"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - internal
+
+volumes:
+  pgdata:
+
+networks:
+  internal:

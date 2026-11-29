@@ -2,3 +2,4 @@
 backend/output/
 backend/data/
 backend/.env
+.env

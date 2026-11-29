@@ -3,6 +3,8 @@ package server
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"gmapscraper/internal/export"
+	"gmapscraper/internal/importer"
 	"gmapscraper/internal/scraper"
 )
 
@@ -37,6 +40,7 @@ const (
 	limitConcurrency   = 5
 	limitQueries       = 50
 	limitQueryLength   = 200
+	maxImportBytes     = 20 << 20
 )
 
 // cleanQueries merapikan spasi serta membuang baris kosong dan kata kunci
@@ -96,12 +100,51 @@ func (r StartRequest) options() (scraper.Options, error) {
 	return opt, nil
 }
 
-// New membuat handler API. chromePath diteruskan ke scraper.
-func New(m *Manager, chromePath string) http.Handler {
+// Config mengatur handler API.
+type Config struct {
+	ChromePath string // diteruskan ke scraper
+	NoSandbox  bool   // diteruskan ke scraper (perlu di dalam Docker)
+	// Token kosong berarti mode lokal: hanya boleh diakses lewat loopback.
+	// Kalau diisi, semua endpoint selain health wajib menyertakannya.
+	Token string
+}
+
+// MinTokenLength adalah panjang minimal token mode server.
+const MinTokenLength = 24
+
+// New membuat handler API.
+func New(m *Manager, cfg Config) http.Handler {
 	mux := http.NewServeMux()
+	// Di server tidak ada layar untuk menampilkan jendela browser.
+	canShowBrowser := cfg.Token == ""
 
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "app": "gmapscraper"})
+		writeJSON(w, http.StatusOK, map[string]any{
+			"status": "ok", "app": "gmapscraper", "showBrowser": canShowBrowser,
+		})
+	})
+
+	// Import CSV hasil export.
+	mux.HandleFunc("POST /api/places/import", func(w http.ResponseWriter, r *http.Request) {
+		if ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); ct != "text/csv" {
+			writeError(w, http.StatusUnsupportedMediaType, "Content-Type harus text/csv")
+			return
+		}
+		body := http.MaxBytesReader(w, r.Body, maxImportBytes)
+		sum, err := importer.Reader(m.store, r.URL.Query().Get("name"), body, time.Now())
+		var tooBig *http.MaxBytesError
+		switch {
+		case errors.As(err, &tooBig):
+			writeError(w, http.StatusRequestEntityTooLarge, "file terlalu besar (maksimal 20 MB)")
+		case errors.Is(err, importer.ErrFormat):
+			writeError(w, http.StatusBadRequest, err.Error())
+		case err != nil:
+			log.Printf("import gagal: %v", err)
+			writeError(w, http.StatusInternalServerError, "import gagal, cek log server")
+		default:
+			log.Printf("import: %+v", sum)
+			writeJSON(w, http.StatusOK, sum)
+		}
 	})
 
 	mux.HandleFunc("POST /api/jobs", func(w http.ResponseWriter, r *http.Request) {
@@ -119,7 +162,9 @@ func New(m *Manager, chromePath string) http.Handler {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		opt.ChromePath = chromePath
+		opt.ChromePath = cfg.ChromePath
+		opt.NoSandbox = cfg.NoSandbox
+		opt.ShowBrowser = opt.ShowBrowser && canShowBrowser
 		job, err := m.Start(opt)
 		if err != nil {
 			writeError(w, http.StatusConflict, err.Error())
@@ -178,7 +223,7 @@ func New(m *Manager, chromePath string) http.Handler {
 		sendExport(w, r, "gmaps-semua-"+time.Now().Format("20060102-150405"), places)
 	})
 
-	return guard(mux)
+	return guard(cfg.Token, mux)
 }
 
 // sendExport mengirim data sebagai file sesuai parameter ?format=.
@@ -214,18 +259,21 @@ func sendExport(w http.ResponseWriter, r *http.Request, name string, places []sc
 	_, _ = w.Write(buf.Bytes())
 }
 
-// guard membatasi akses ke extension browser dan tool lokal. Tanpa ini,
-// website mana pun yang sedang dibuka bisa menyuruh server lokal scraping.
-func guard(next http.Handler) http.Handler {
+// guard membatasi akses ke extension browser dan tool seperti curl. Tanpa ini,
+// website mana pun yang sedang dibuka bisa menyuruh server scraping.
+func guard(token string, next http.Handler) http.Handler {
+	want := sha256.Sum256([]byte("Bearer " + token))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Cegah DNS rebinding: hanya terima Host loopback.
-		host := r.Host
-		if h, _, err := net.SplitHostPort(host); err == nil {
-			host = h
-		}
-		if host != "127.0.0.1" && host != "localhost" {
-			writeError(w, http.StatusForbidden, "host tidak diizinkan")
-			return
+		if token == "" {
+			// Mode lokal. Cegah DNS rebinding: hanya terima Host loopback.
+			host := r.Host
+			if h, _, err := net.SplitHostPort(host); err == nil {
+				host = h
+			}
+			if host != "127.0.0.1" && host != "localhost" {
+				writeError(w, http.StatusForbidden, "host tidak diizinkan")
+				return
+			}
 		}
 		if origin := r.Header.Get("Origin"); origin != "" {
 			if !strings.HasPrefix(origin, "chrome-extension://") {
@@ -235,13 +283,21 @@ func guard(next http.Handler) http.Handler {
 			h := w.Header()
 			h.Set("Access-Control-Allow-Origin", origin)
 			h.Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-			h.Set("Access-Control-Allow-Headers", "Content-Type")
+			h.Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 			h.Set("Access-Control-Allow-Private-Network", "true")
 			h.Set("Vary", "Origin")
 		}
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
+		}
+		if token != "" && r.URL.Path != "/api/health" {
+			// Dibandingkan lewat hash dengan waktu konstan.
+			got := sha256.Sum256([]byte(r.Header.Get("Authorization")))
+			if subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
+				writeError(w, http.StatusUnauthorized, "token API salah atau belum diisi")
+				return
+			}
 		}
 		next.ServeHTTP(w, r)
 	})

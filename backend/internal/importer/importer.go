@@ -16,12 +16,15 @@ import (
 	"gmapscraper/internal/store"
 )
 
+// ErrFormat berarti isi file bukan CSV yang bisa diimport.
+var ErrFormat = errors.New("file CSV tidak bisa dibaca")
+
 // Summary adalah hasil import satu file.
 type Summary struct {
-	Read      int // baris data di file
-	Inserted  int
-	Duplicate int // sudah ada di database
-	Invalid   int // ditolak validasi
+	Read      int `json:"read"` // baris data di file
+	Inserted  int `json:"inserted"`
+	Duplicate int `json:"duplicate"` // sudah ada di database
+	Invalid   int `json:"invalid"`   // ditolak validasi
 }
 
 // Nama kolom sesuai header export.
@@ -37,19 +40,26 @@ const (
 // File mengimpor satu CSV. Aman dijalankan berulang: data yang sudah ada
 // dilewati.
 func File(db *store.Store, path string) (Summary, error) {
-	var sum Summary
 	f, err := os.Open(path)
 	if err != nil {
-		return sum, err
+		return Summary{}, err
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
-		return sum, err
+		return Summary{}, err
 	}
-	places, err := Parse(f, fallbackTime(path, info.ModTime()))
+	return Reader(db, path, f, info.ModTime())
+}
+
+// Reader mengimpor isi CSV. name adalah nama file aslinya dan modTime waktu
+// cadangan; keduanya hanya dipakai kalau kolom Created At tidak ada. Seluruh
+// file dibaca dulu, jadi file yang rusak tidak terimport sebagian.
+func Reader(db *store.Store, name string, r io.Reader, modTime time.Time) (Summary, error) {
+	var sum Summary
+	places, err := Parse(r, fallbackTime(name, modTime))
 	if err != nil {
-		return sum, fmt.Errorf("%s: %w", path, err)
+		return sum, fmt.Errorf("%s: %w: %w", name, ErrFormat, err)
 	}
 
 	for _, p := range places {
@@ -59,7 +69,7 @@ func File(db *store.Store, path string) (Summary, error) {
 		case errors.Is(err, store.ErrInvalid):
 			sum.Invalid++
 		case err != nil:
-			return sum, fmt.Errorf("%s baris %d: %w", path, sum.Read+1, err)
+			return sum, fmt.Errorf("%s baris %d: %w", name, sum.Read+1, err)
 		case inserted:
 			sum.Inserted++
 		default:

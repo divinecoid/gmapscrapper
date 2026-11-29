@@ -12,10 +12,7 @@
     <span id="server-status" class="badge">Mengecek...</span>
   </header>
 
-  <div id="offline" class="notice" hidden>
-    Server Go belum jalan. Jalankan di terminal:
-    <code>cd backend; go run .</code>
-  </div>
+  <div id="offline" class="notice" role="status" hidden></div>
 
   <form id="form">
     <label for="queries">Kata kunci (satu per baris, maks. 50)</label>
@@ -38,15 +35,17 @@
       </div>
     </div>
 
-    <label class="check">
+    <label class="check" id="show-browser-row">
       <input id="show-browser" type="checkbox">
       Tampilkan jendela browser
     </label>
 
-    <details>
+    <details id="server-settings">
       <summary>Pengaturan server</summary>
-      <label for="port">Port</label>
-      <input id="port" type="number" min="1" max="65535" value="8787" required>
+      <label for="server-url">Alamat server</label>
+      <input id="server-url" type="url" value="http://127.0.0.1:8787" required>
+      <label for="token">Token API (kosongkan untuk server lokal)</label>
+      <input id="token" type="password" autocomplete="off">
     </details>
 
     <div class="row">
@@ -64,6 +63,11 @@
       <button type="button" id="all-xlsx" class="secondary" disabled>Excel (semua data)</button>
       <button type="button" id="all-csv" class="secondary" disabled>CSV (semua data)</button>
     </div>
+    <div class="row">
+      <button type="button" id="import" class="secondary" disabled>Import CSV ke database</button>
+    </div>
+    <input id="import-file" type="file" accept=".csv,text/csv" multiple hidden>
+    <p id="import-result" class="muted" role="status" hidden></p>
   </section>
 
   <section id="job" hidden>

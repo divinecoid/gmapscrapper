@@ -41,14 +41,13 @@ h1 { font-size: 16px; margin: 0; }
 .badge.online { color: var(--ok); border-color: var(--ok); }
 .badge.offline { color: var(--danger); border-color: var(--danger); }
 
-.notice { margin-top: 10px; padding: 8px 10px; border: 1px solid var(--danger); border-radius: 6px; }
-.notice code { display: block; margin-top: 4px; }
+.notice { margin-top: 10px; padding: 8px 10px; border: 1px solid var(--danger); border-radius: 6px; overflow-wrap: anywhere; }
 
 label { display: block; margin: 10px 0 4px; font-weight: 600; }
 label.check { display: flex; align-items: center; gap: 6px; font-weight: 400; }
 
 textarea { resize: vertical; }
-textarea, input[type="number"] {
+textarea, input[type="number"], input[type="url"], input[type="password"] {
   width: 100%;
   padding: 7px 8px;
   border: 1px solid var(--border);

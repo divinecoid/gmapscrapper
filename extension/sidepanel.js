@@ -1,18 +1,26 @@
 import { parseMapsUrl } from "./maps-url.js";
+import { serverOrigin } from "./server-url.js";
 
 const $ = (id) => document.getElementById(id);
-const SETTING_FIELDS = ["queries", "max", "concurrency", "port"];
+const SETTING_FIELDS = ["queries", "max", "concurrency", "server-url", "token"];
 
 let area = null; // area peta yang dipakai untuk pencarian, atau null
 let online = false;
 let running = false;
 let shownJobId = "";
 let refreshTimer = 0;
+let refreshSeq = 0;
 
-const apiBase = () => `http://127.0.0.1:${Number($("port").value) || 8787}`;
-
-async function api(path, options) {
-  const res = await fetch(apiBase() + path, { cache: "no-store", ...options });
+async function api(path, options = {}) {
+  const headers = { ...options.headers };
+  const token = $("token").value.trim();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(serverOrigin($("server-url").value) + path, {
+    ...options,
+    headers,
+    cache: "no-store",
+    redirect: "error", // token tidak boleh ikut ke alamat lain
+  });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     const err = new Error(body.error || `Server membalas ${res.status}`);
@@ -32,8 +40,9 @@ function showError(message) {
 async function loadSettings() {
   const { settings } = await chrome.storage.local.get("settings");
   if (!settings) return;
-  // Versi sebelumnya menyimpan satu kata kunci di "query".
+  // Versi sebelumnya menyimpan satu kata kunci di "query", dan hanya port.
   settings.queries ??= settings.query;
+  if (settings.port) settings["server-url"] ??= `http://127.0.0.1:${settings.port}`;
   for (const id of SETTING_FIELDS) {
     if (settings[id] !== undefined) $(id).value = settings[id];
   }
@@ -178,38 +187,92 @@ function updateButtons() {
   $("stop").disabled = !online || !running;
 }
 
-function setOnline(next) {
-  online = next;
+// problem kosong berarti server siap dipakai.
+function setStatus(label, problem = "") {
+  online = !problem;
   const badge = $("server-status");
-  badge.textContent = online ? "Server aktif" : "Server mati";
+  badge.textContent = label;
   badge.className = `badge ${online ? "online" : "offline"}`;
+  $("offline").textContent = problem;
   $("offline").hidden = online;
+  if (!online) {
+    $("all-csv").disabled = $("all-xlsx").disabled = true;
+  }
+  $("import").disabled = !online;
   updateButtons();
+}
+
+async function loadState() {
+  const health = await (await api("/api/health")).json();
+  const database = await (await api("/api/places")).json();
+  // 404 berarti belum ada job.
+  const job = await api("/api/jobs/current")
+    .then((res) => res.json())
+    .catch((err) => {
+      if (err.status === 404) return null;
+      throw err;
+    });
+  return { health, database, job };
 }
 
 // Satu loop polling: cepat saat job berjalan, santai saat diam.
 async function refresh() {
   clearTimeout(refreshTimer);
+  const seq = ++refreshSeq;
+  let state;
+  let failure;
   try {
-    // 404 berarti server hidup tapi belum ada job.
-    const job = await api("/api/jobs/current")
-      .then((res) => res.json())
-      .catch((err) => {
-        if (err.status === 404) return null;
-        throw err;
-      });
-    renderDatabase(await (await api("/api/places")).json());
-    setOnline(true);
-    renderJob(job);
+    state = await loadState();
   } catch (err) {
-    setOnline(false);
-    $("all-csv").disabled = $("all-xlsx").disabled = true;
-    // Server hidup tapi bermasalah (misalnya versi lama): tampilkan sebabnya.
-    if (err.status) showError(err.message);
+    failure = err;
   }
-  // clearTimeout lagi: refresh lain bisa selesai saat kita menunggu.
-  clearTimeout(refreshTimer);
+  // Hasil lama dibuang kalau refresh baru sudah dimulai (misalnya alamat
+  // server baru saja diganti).
+  if (seq !== refreshSeq) return;
+
+  if (!failure) {
+    $("show-browser-row").hidden = !state.health.showBrowser;
+    renderDatabase(state.database);
+    setStatus("Server aktif");
+    renderJob(state.job);
+  } else if (failure.status === 401) {
+    setStatus("Token salah", "Isi token API yang benar di Pengaturan server.");
+  } else if (failure.status) {
+    setStatus("Server bermasalah", failure.message);
+  } else if (failure instanceof TypeError) {
+    setStatus("Server mati", `Server tidak bisa dihubungi: ${$("server-url").value}`);
+  } else {
+    setStatus("Cek alamat", failure.message);
+  }
   refreshTimer = setTimeout(refresh, running && online ? 1500 : 4000);
+}
+
+// Import dijalankan satu per satu, urut nama supaya data terlama masuk dulu.
+async function importFiles(files) {
+  showError("");
+  const result = $("import-result");
+  result.hidden = false;
+  const total = { read: 0, inserted: 0, duplicate: 0, invalid: 0 };
+  $("import").disabled = true;
+  try {
+    for (const file of [...files].sort((a, b) => a.name.localeCompare(b.name))) {
+      result.textContent = `Mengimport ${file.name}...`;
+      const res = await api(`/api/places/import?name=${encodeURIComponent(file.name)}`, {
+        method: "POST",
+        headers: { "Content-Type": "text/csv" },
+        body: file,
+      });
+      const summary = await res.json();
+      for (const key of Object.keys(total)) total[key] += summary[key];
+    }
+    result.textContent =
+      `Import selesai: ${total.read} baris, ${total.inserted} disimpan, ` +
+      `${total.duplicate} duplikat dilewati, ${total.invalid} tidak valid.`;
+  } catch (err) {
+    result.hidden = true;
+    showError(`Import gagal: ${err.message}`);
+  }
+  await refresh();
 }
 
 // ---------- Aksi ----------
@@ -266,13 +329,27 @@ async function download(path, name, format) {
 
 $("form").addEventListener("submit", start);
 $("form").addEventListener("change", saveSettings);
+// Kolom tidak valid di dalam <details> yang tertutup tidak akan terlihat.
+$("form").addEventListener("invalid", (event) => {
+  if ($("server-settings").contains(event.target)) $("server-settings").open = true;
+}, true);
+$("import").addEventListener("click", () => $("import-file").click());
+$("import-file").addEventListener("change", async (event) => {
+  await importFiles(event.target.files);
+  event.target.value = ""; // supaya file yang sama bisa dipilih lagi
+});
 $("stop").addEventListener("click", stop);
 $("from-tab").addEventListener("click", () => useActiveTab().catch((e) => showError(e.message)));
 $("area-clear").addEventListener("click", () => {
   setArea(null);
   saveSettings();
 });
-$("port").addEventListener("change", refresh);
+for (const id of ["server-url", "token"]) {
+  $(id).addEventListener("change", () => {
+    showError("");
+    refresh();
+  });
+}
 for (const format of ["csv", "xlsx"]) {
   $(`export-${format}`).addEventListener("click", () =>
     download("/api/jobs/current/export", `gmaps-${shownJobId.replace(".", "-")}`, format));

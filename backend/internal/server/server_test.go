@@ -57,7 +57,7 @@ func setup(t *testing.T, run RunFunc) (*Manager, http.Handler, *store.Store) {
 	t.Helper()
 	db := storetest.Open(t)
 	m := NewManager(run, db)
-	return m, New(m, ""), db
+	return m, New(m, Config{}), db
 }
 
 func call(h http.Handler, method, path, body string, header map[string]string) *httptest.ResponseRecorder {
