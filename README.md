@@ -15,7 +15,7 @@ Mengumpulkan **nama bisnis, alamat, website, dan nomor telepon** dari Google Map
 
 [docker-compose.yml](docker-compose.yml) menjalankan aplikasi (beserta Chromium) dan PostgreSQL-nya.
 
-1. Buat record DNS `A` untuk domain aplikasi (misalnya `gmaps.divine.co.id`) ke IP server.
+1. Buat record DNS `A` untuk domain aplikasi (misalnya `leads.divine.co.id`) ke IP server.
 2. Di Dokploy, buat service **Compose** dari repository ini, branch `main`, compose path `./docker-compose.yml`.
 3. Tab **Environment**, isi `API_TOKEN` dan `POSTGRES_PASSWORD`. Buat masing-masing nilai acak dengan perintah ini:
 
@@ -25,7 +25,7 @@ Mengumpulkan **nama bisnis, alamat, website, dan nomor telepon** dari Google Map
 
 4. Tab **Domains**, tambah domain untuk service `app`, port `8787`, HTTPS dengan Let's Encrypt.
 5. Klik **Deploy**.
-6. Di extension, buka **Pengaturan server**, isi `https://gmaps.divine.co.id` dan token tadi.
+6. Di extension, buka **Pengaturan server**, isi `https://leads.divine.co.id` dan token tadi.
 7. Untuk memindahkan data lama, klik **Import CSV ke database** dan pilih file CSV-nya.
 
 Hal yang perlu diperhatikan:

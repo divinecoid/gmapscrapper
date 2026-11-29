@@ -12,7 +12,7 @@ export function serverOrigin(raw) {
   try {
     url = new URL(raw.trim());
   } catch {
-    throw new Error("Alamat server tidak valid. Contoh: https://gmaps.divine.co.id");
+    throw new Error("Alamat server tidak valid. Contoh: https://leads.divine.co.id");
   }
   if (url.protocol === "https:") return url.origin;
   // Tanpa HTTPS, token bisa dibaca orang lain di jaringan.
