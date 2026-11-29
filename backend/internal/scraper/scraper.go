@@ -28,6 +28,9 @@ type Place struct {
 	// ContactedAt adalah waktu bisnis ini ditandai sudah dihubungi; nil
 	// berarti belum.
 	ContactedAt *time.Time `json:"contactedAt"`
+	// PhoneType adalah jenis nomor telepon (HP, kantor, dan seterusnya);
+	// diisi oleh penyimpanan saat data dibaca.
+	PhoneType string `json:"phoneType,omitempty"`
 }
 
 // Options mengatur satu kali proses scraping.

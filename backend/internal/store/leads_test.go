@@ -73,11 +73,11 @@ func TestLeads(t *testing.T) {
 		}
 	}
 
-	if all, contacted, err := s.Counts(""); err != nil || all != 3 || contacted != 1 {
-		t.Errorf("counts %d %d %v", all, contacted, err)
+	if c, err := s.Counts(store.Filter{}); err != nil || c.Status["all"] != 3 || c.Status["contacted"] != 1 || c.Status["new"] != 2 {
+		t.Errorf("counts %+v %v", c, err)
 	}
-	if all, contacted, err := s.Counts("cipondoh"); err != nil || all != 1 || contacted != 0 {
-		t.Errorf("counts cari %d %d %v", all, contacted, err)
+	if c, err := s.Counts(store.Filter{Search: "cipondoh"}); err != nil || c.Status["all"] != 1 || c.Status["contacted"] != 0 {
+		t.Errorf("counts cari %+v %v", c, err)
 	}
 
 	undone, err := s.SetContacted(ids[0], false)

@@ -172,12 +172,32 @@ func (s *Store) Insert(p scraper.Place) (saved scraper.Place, inserted bool, err
 	return p, true, nil
 }
 
+// Jenis nomor telepon untuk menyaring daftar lead.
+const (
+	PhoneAll      = ""
+	PhoneMobile   = "mobile"   // HP: 08..., 628..., +628...
+	PhoneLandline = "landline" // berkode area: 021..., 022..., 0251...
+	PhoneOther    = "other"    // hotline seperti 1500xxx atau 0800
+	PhoneNone     = "none"     // tidak punya nomor
+)
+
+// phoneType menggolongkan kolom phone, apa pun format penulisannya. Awalan 62
+// (kode negara) diperlakukan sama dengan 0. Nomor HP Indonesia berawalan
+// 081, 082, 083, 085, 087, 088, atau 089; 080x adalah nomor bebas pulsa.
+const phoneType = `CASE
+	WHEN phone !~ '[0-9]' THEN 'none'
+	WHEN regexp_replace(phone, '[^0-9]', '', 'g') ~ '^(0|620?)8[1235789][0-9]{6,}$' THEN 'mobile'
+	WHEN regexp_replace(phone, '[^0-9]', '', 'g') ~ '^(0|620?)[2-79][0-9]{6,}$' THEN 'landline'
+	ELSE 'other'
+END`
+
 // columns dan scanPlace harus berurutan sama.
-const columns = `id, name, address, website, phone, maps_url, created_at, contacted_at`
+const columns = `id, name, address, website, phone, maps_url, created_at, contacted_at, ` + phoneType
 
 func scanPlace(row interface{ Scan(...any) error }) (scraper.Place, error) {
 	var p scraper.Place
-	err := row.Scan(&p.ID, &p.Name, &p.Address, &p.Website, &p.Phone, &p.MapsURL, &p.CreatedAt, &p.ContactedAt)
+	err := row.Scan(&p.ID, &p.Name, &p.Address, &p.Website, &p.Phone, &p.MapsURL, &p.CreatedAt, &p.ContactedAt,
+		&p.PhoneType)
 	p.CreatedAt = p.CreatedAt.UTC()
 	if p.ContactedAt != nil {
 		utc := p.ContactedAt.UTC()
@@ -222,6 +242,7 @@ const (
 type Filter struct {
 	Status string // StatusAll, StatusContacted, atau StatusNew
 	Search string // dicari di nama, alamat, dan telepon
+	Phone  string // PhoneAll atau salah satu jenis nomor
 	Limit  int    // 0 berarti semua
 	Offset int
 }
@@ -245,20 +266,59 @@ func (s *Store) List(f Filter) ([]scraper.Place, error) {
 		WHERE `+searchCondition+`
 		  AND ($2 = '' OR ($2 = 'contacted' AND contacted_at IS NOT NULL)
 		               OR ($2 = 'new' AND contacted_at IS NULL))
+		  AND ($3 = '' OR $3 = `+phoneType+`)
 		ORDER BY created_at DESC, id DESC
-		LIMIT NULLIF($3::int, 0) OFFSET $4`,
-		searchPattern(f.Search), f.Status, f.Limit, f.Offset)
+		LIMIT NULLIF($4::int, 0) OFFSET $5`,
+		searchPattern(f.Search), f.Status, f.Phone, f.Limit, f.Offset)
 }
 
-// Counts menghitung seluruh lead yang cocok dengan pencarian, dan berapa di
-// antaranya yang sudah dihubungi.
-func (s *Store) Counts(search string) (all, contacted int, err error) {
+// Counts adalah jumlah lead untuk tiap pilihan saringan.
+type Counts struct {
+	// Status berisi "all", "contacted", dan "new", dihitung dengan saringan
+	// pencarian dan jenis nomor.
+	Status map[string]int
+	// Phone berisi "all" dan tiap jenis nomor, dihitung dengan saringan
+	// pencarian dan status.
+	Phone map[string]int
+}
+
+// Counts menghitung lead untuk saringan f. Limit dan Offset diabaikan.
+func (s *Store) Counts(f Filter) (Counts, error) {
+	c := Counts{
+		Status: map[string]int{"all": 0, StatusContacted: 0, StatusNew: 0},
+		Phone:  map[string]int{"all": 0, PhoneMobile: 0, PhoneLandline: 0, PhoneOther: 0, PhoneNone: 0},
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)
 	defer cancel()
-	err = s.db.QueryRowContext(ctx,
-		`SELECT COUNT(*), COUNT(contacted_at) FROM places WHERE `+searchCondition,
-		searchPattern(search)).Scan(&all, &contacted)
-	return all, contacted, err
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT contacted_at IS NOT NULL, `+phoneType+`, COUNT(*)
+		FROM places WHERE `+searchCondition+`
+		GROUP BY 1, 2`, searchPattern(f.Search))
+	if err != nil {
+		return c, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var contacted bool
+		var phone string
+		var n int
+		if err := rows.Scan(&contacted, &phone, &n); err != nil {
+			return c, err
+		}
+		status := StatusNew
+		if contacted {
+			status = StatusContacted
+		}
+		if f.Phone == PhoneAll || f.Phone == phone {
+			c.Status["all"] += n
+			c.Status[status] += n
+		}
+		if f.Status == StatusAll || f.Status == status {
+			c.Phone["all"] += n
+			c.Phone[phone] += n
+		}
+	}
+	return c, rows.Err()
 }
 
 // ErrNotFound berarti lead dengan ID tersebut tidak ada.

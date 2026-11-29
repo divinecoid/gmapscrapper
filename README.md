@@ -54,6 +54,15 @@ Buka alamat server di browser (`https://leads.divine.co.id`), lalu masuk dengan 
 - Daftar lead, terbaru di atas, 50 per halaman, dengan pencarian nama, alamat, dan telepon.
 - Centang **Dihubungi** untuk menandai lead yang sudah dikontak; waktunya ikut dicatat. Hilangkan centang untuk membatalkan.
 - Saring **Semua**, **Belum dihubungi**, atau **Sudah dihubungi**.
+- Saring jenis nomor, bisa digabung dengan saringan status:
+
+  | Pilihan | Nomor |
+  |---|---|
+  | HP (08 / 628) | Awalan 081, 082, 083, 085, 087, 088, 089, juga ditulis `628…` atau `+628…` |
+  | Kantor (021 dll.) | Nomor berkode area, misalnya 021, 022, 0251 |
+  | Lainnya | Hotline seperti 1500xxx dan nomor bebas pulsa 0800 |
+  | Tanpa nomor | Tidak mencantumkan nomor |
+
 - Export Excel/CSV mengikuti saringan dan pencarian yang sedang dipakai.
 - **Import CSV** untuk memasukkan file hasil export.
 

@@ -72,6 +72,12 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 .stats span { font-weight: 400; color: var(--muted); }
 .stats strong { font-size: 24px; }
 
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.chips button { padding: 5px 12px; border-color: var(--border); border-radius: 99px; background: var(--card); color: var(--text); font-weight: 400; }
+.chips button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.chips strong { margin-left: 4px; }
+.badge { display: inline-block; margin-left: 6px; padding: 0 7px; border: 1px solid var(--border); border-radius: 99px; color: var(--muted); font-size: 11px; vertical-align: middle; }
+.badge.mobile { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
 .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
 .toolbar input { flex: 1 1 260px; width: auto; }
 .notice { padding: 8px 12px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent-soft); }

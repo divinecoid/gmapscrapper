@@ -40,6 +40,15 @@
         <button type="button" data-status="contacted" aria-pressed="false"><span>Sudah dihubungi</span><strong id="count-contacted">-</strong></button>
       </nav>
 
+      <nav class="chips" aria-label="Saring jenis nomor">
+        <span class="muted">Nomor:</span>
+        <button type="button" data-phone="all" aria-pressed="true">Semua <strong id="phone-all">-</strong></button>
+        <button type="button" data-phone="mobile" aria-pressed="false">HP (08 / 628) <strong id="phone-mobile">-</strong></button>
+        <button type="button" data-phone="landline" aria-pressed="false">Kantor (021 dll.) <strong id="phone-landline">-</strong></button>
+        <button type="button" data-phone="other" aria-pressed="false">Lainnya <strong id="phone-other">-</strong></button>
+        <button type="button" data-phone="none" aria-pressed="false">Tanpa nomor <strong id="phone-none">-</strong></button>
+      </nav>
+
       <div class="toolbar">
         <input id="search" type="search" maxlength="200" placeholder="Cari nama, alamat, atau telepon" aria-label="Cari lead">
         <button type="button" id="refresh" class="secondary">Muat ulang</button>

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"io"
@@ -18,11 +19,19 @@ import (
 
 const leadsPageSize = 50
 
-// leadFilter membaca ?status= dan ?q=.
+// leadFilter membaca ?status=, ?phone=, dan ?q=.
 func leadFilter(r *http.Request) (store.Filter, error) {
 	f := store.Filter{
 		Status: r.URL.Query().Get("status"),
+		Phone:  r.URL.Query().Get("phone"),
 		Search: strings.TrimSpace(r.URL.Query().Get("q")),
+	}
+	switch f.Phone {
+	case "all":
+		f.Phone = store.PhoneAll
+	case store.PhoneAll, store.PhoneMobile, store.PhoneLandline, store.PhoneOther, store.PhoneNone:
+	default:
+		return f, errors.New("phone harus all, mobile, landline, other, atau none")
 	}
 	switch f.Status {
 	case "all":
@@ -56,7 +65,7 @@ func registerLeads(mux *http.ServeMux, db *store.Store) {
 				return
 			}
 		}
-		all, contacted, err := db.Counts(filter.Search)
+		counts, err := db.Counts(filter)
 		if err != nil {
 			fail(w, err)
 			return
@@ -67,22 +76,15 @@ func registerLeads(mux *http.ServeMux, db *store.Store) {
 			fail(w, err)
 			return
 		}
-		total := all
-		switch filter.Status {
-		case store.StatusContacted:
-			total = contacted
-		case store.StatusNew:
-			total = all - contacted
-		}
+		total := counts.Status[cmp.Or(filter.Status, "all")]
 		writeJSON(w, http.StatusOK, struct {
-			Items    []scraper.Place `json:"items"`
-			Total    int             `json:"total"`
-			Page     int             `json:"page"`
-			PageSize int             `json:"pageSize"`
-			Counts   map[string]int  `json:"counts"`
-		}{items, total, page, leadsPageSize, map[string]int{
-			"all": all, "contacted": contacted, "new": all - contacted,
-		}})
+			Items       []scraper.Place `json:"items"`
+			Total       int             `json:"total"`
+			Page        int             `json:"page"`
+			PageSize    int             `json:"pageSize"`
+			Counts      map[string]int  `json:"counts"`
+			PhoneCounts map[string]int  `json:"phoneCounts"`
+		}{items, total, page, leadsPageSize, counts.Status, counts.Phone})
 	})
 
 	mux.HandleFunc("PATCH /api/leads/{id}", func(w http.ResponseWriter, r *http.Request) {

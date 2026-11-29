@@ -2,7 +2,8 @@
 
 const $ = (id) => document.getElementById(id);
 
-const view = { status: "all", search: "", page: 1 };
+const view = { status: "all", phone: "all", search: "", page: 1 };
+const PHONE_LABELS = { mobile: "HP", landline: "Kantor", other: "Lainnya" };
 let loadSeq = 0;
 let searchTimer = 0;
 
@@ -148,6 +149,12 @@ function leadRow(lead) {
     a.textContent = lead.phone;
     a.href = `tel:${lead.phone.replace(/[^\d+]/g, "")}`;
     phone.append(a);
+    if (PHONE_LABELS[lead.phoneType]) {
+      const badge = document.createElement("span");
+      badge.className = `badge ${lead.phoneType}`;
+      badge.textContent = PHONE_LABELS[lead.phoneType];
+      phone.append(badge);
+    }
   } else {
     phone.append("-");
   }
@@ -161,7 +168,9 @@ function leadRow(lead) {
 }
 
 function query(extra) {
-  return new URLSearchParams({ status: view.status, q: view.search, ...extra }).toString();
+  return new URLSearchParams({
+    status: view.status, phone: view.phone, q: view.search, ...extra,
+  }).toString();
 }
 
 async function load() {
@@ -179,11 +188,15 @@ async function load() {
     for (const key of ["all", "new", "contacted"]) {
       $(`count-${key}`).textContent = data.counts[key].toLocaleString("id-ID");
     }
+    for (const [key, count] of Object.entries(data.phoneCounts)) {
+      $(`phone-${key}`).textContent = count.toLocaleString("id-ID");
+    }
     $("rows").replaceChildren(...data.items.map(leadRow));
+    const unfiltered = view.status === "all" && view.phone === "all";
     message("empty", data.items.length ? ""
       : view.search ? "Tidak ada lead yang cocok dengan pencarian."
-      : view.status === "all" ? "Belum ada data. Scrape lewat extension atau klik Import CSV."
-      : "Tidak ada lead dengan status ini.");
+      : unfiltered ? "Belum ada data. Scrape lewat extension atau klik Import CSV."
+      : "Tidak ada lead dengan saringan ini.");
     $("page-info").textContent = `Halaman ${view.page} dari ${pages} · ${data.total.toLocaleString("id-ID")} lead`;
     $("prev").disabled = view.page <= 1;
     $("next").disabled = view.page >= pages;
@@ -255,16 +268,20 @@ async function importFiles(files) {
 $("login-form").addEventListener("submit", login);
 $("logout").addEventListener("click", logout);
 $("refresh").addEventListener("click", load);
-for (const button of document.querySelectorAll("[data-status]")) {
-  button.addEventListener("click", () => {
-    view.status = button.dataset.status;
-    view.page = 1;
-    for (const other of document.querySelectorAll("[data-status]")) {
-      other.setAttribute("aria-pressed", String(other === button));
-    }
-    message("notice", "");
-    load();
-  });
+// Dua kelompok tombol saringan: status kontak dan jenis nomor.
+for (const key of ["status", "phone"]) {
+  const buttons = document.querySelectorAll(`[data-${key}]`);
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      view[key] = button.dataset[key];
+      view.page = 1;
+      for (const other of buttons) {
+        other.setAttribute("aria-pressed", String(other === button));
+      }
+      message("notice", "");
+      load();
+    });
+  }
 }
 $("search").addEventListener("input", () => {
   clearTimeout(searchTimer);

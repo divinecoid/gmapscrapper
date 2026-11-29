@@ -182,6 +182,12 @@ func TestMarkContacted(t *testing.T) {
 		{"PATCH", "/api/leads/999999", `{"contacted":true}`, 404},
 		{"PATCH", "/api/leads/abc", `{"contacted":true}`, 404},
 		{"GET", "/api/leads?status=x", "", 400},
+		{"GET", "/api/leads?phone=x", "", 400},
+		{"GET", "/api/leads?phone=mobile", "", 200},
+		{"GET", "/api/leads?phone=all", "", 200},
+		// Data percobaan tidak punya nomor.
+		{"GET", "/api/leads/export?format=csv&phone=none", "", 200},
+		{"GET", "/api/leads/export?format=csv&phone=mobile", "", 404},
 		{"GET", "/api/leads?page=0", "", 400},
 		{"GET", "/api/leads?q=%00", "", 400},
 		{"GET", "/api/leads?page=9", "", 200},
