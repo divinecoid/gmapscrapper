@@ -40,6 +40,9 @@ func main() {
 		ChromePath: cmp.Or(*chrome, os.Getenv("CHROME_PATH")),
 		NoSandbox:  os.Getenv("CHROME_NO_SANDBOX") == "true",
 		Token:      os.Getenv("API_TOKEN"),
+
+		AdminUser:     cmp.Or(os.Getenv("ADMIN_USERNAME"), "admin"),
+		AdminPassword: os.Getenv("ADMIN_PASSWORD"),
 	}
 	if *importPattern == "" {
 		if err := checkAccess(addr, cfg.Token); err != nil {
@@ -65,6 +68,9 @@ func main() {
 		log.Fatal(err)
 	}
 	log.Printf("database %s (%d data)", db.Name(), total)
+	if cfg.Token != "" && len(cfg.AdminPassword) < server.MinPasswordLength {
+		log.Printf("login dashboard NONAKTIF: isi ADMIN_PASSWORD minimal %d karakter", server.MinPasswordLength)
+	}
 
 	// SIGTERM dikirim Docker saat container dihentikan.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

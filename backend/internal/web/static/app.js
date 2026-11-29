@@ -1,0 +1,291 @@
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+
+const view = { status: "all", search: "", page: 1 };
+let loadSeq = 0;
+let searchTimer = 0;
+
+async function api(path, options) {
+  const res = await fetch(path, { cache: "no-store", ...options });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    const err = new Error(body.error || `Server membalas ${res.status}`);
+    err.status = res.status;
+    // Sesi habis: kembali ke halaman login.
+    if (res.status === 401 && !path.startsWith("/api/auth/")) showLogin("Sesi berakhir, silakan masuk lagi.");
+    throw err;
+  }
+  return res;
+}
+
+const json = (method, body) => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+function message(id, text) {
+  $(id).textContent = text || "";
+  $(id).hidden = !text;
+}
+
+// ---------- Login ----------
+
+function showLogin(text) {
+  $("app").hidden = true;
+  $("login").hidden = false;
+  $("rows").replaceChildren(); // data tidak boleh tertinggal di halaman
+  message("login-error", text);
+  $("username").focus();
+}
+
+function showApp(local) {
+  $("login").hidden = true;
+  $("app").hidden = false;
+  $("logout").hidden = local;
+  load();
+}
+
+async function start() {
+  try {
+    const me = await (await api("/api/auth/me")).json();
+    if (me.authenticated) {
+      showApp(me.local);
+      return;
+    }
+    showLogin(me.loginEnabled ? "" : "Login belum dikonfigurasi di server (ADMIN_PASSWORD).");
+  } catch (err) {
+    showLogin(`Server tidak bisa dihubungi: ${err.message}`);
+  }
+}
+
+async function login(event) {
+  event.preventDefault();
+  message("login-error", "");
+  $("login-button").disabled = true;
+  try {
+    await api("/api/auth/login", json("POST", {
+      username: $("username").value.trim(),
+      password: $("password").value,
+    }));
+    $("password").value = "";
+    showApp(false);
+  } catch (err) {
+    message("login-error", err.message);
+  } finally {
+    $("login-button").disabled = false;
+  }
+}
+
+async function logout() {
+  try {
+    await api("/api/auth/logout", { method: "POST" });
+    message("notice", "");
+    showLogin();
+  } catch (err) {
+    message("error", `Gagal keluar: ${err.message}`);
+  }
+}
+
+// ---------- Daftar lead ----------
+
+const formatTime = (iso) =>
+  new Date(iso).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" });
+
+function cell(row, className, label) {
+  const td = document.createElement("td");
+  if (className) td.className = className;
+  if (label) td.dataset.label = label;
+  row.append(td);
+  return td;
+}
+
+// Hanya link http/https yang dijadikan tautan; isinya berasal dari internet.
+function link(parent, text, href) {
+  if (!/^https?:\/\//i.test(href)) {
+    parent.append(text);
+    return;
+  }
+  const a = document.createElement("a");
+  a.textContent = text;
+  a.href = href;
+  a.target = "_blank";
+  a.rel = "noreferrer";
+  parent.append(a);
+}
+
+function leadRow(lead) {
+  const row = document.createElement("tr");
+  row.classList.toggle("done", Boolean(lead.contactedAt));
+
+  const status = cell(row, "status");
+  const label = document.createElement("label");
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.checked = Boolean(lead.contactedAt);
+  box.setAttribute("aria-label", `Sudah dihubungi: ${lead.name}`);
+  box.addEventListener("change", () => setContacted(lead, box));
+  label.append(box, lead.contactedAt ? "Sudah" : "Belum");
+  status.append(label);
+  if (lead.contactedAt) {
+    const when = document.createElement("small");
+    when.textContent = formatTime(lead.contactedAt);
+    status.append(when);
+  }
+
+  const name = cell(row, "name");
+  const strong = document.createElement("strong");
+  strong.textContent = lead.name;
+  name.append(strong);
+  link(name, "Buka di Maps", lead.mapsUrl);
+
+  cell(row, "address", "Alamat").append(lead.address || "-");
+
+  const phone = cell(row, "phone", "Telepon");
+  if (lead.phone) {
+    const a = document.createElement("a");
+    a.textContent = lead.phone;
+    a.href = `tel:${lead.phone.replace(/[^\d+]/g, "")}`;
+    phone.append(a);
+  } else {
+    phone.append("-");
+  }
+
+  const site = cell(row, "", "Website");
+  if (lead.website) link(site, lead.website, lead.website);
+  else site.append("-");
+
+  cell(row, "", "Created At").append(formatTime(lead.createdAt));
+  return row;
+}
+
+function query(extra) {
+  return new URLSearchParams({ status: view.status, q: view.search, ...extra }).toString();
+}
+
+async function load() {
+  const seq = ++loadSeq;
+  try {
+    const data = await (await api(`/api/leads?${query({ page: view.page })}`)).json();
+    if (seq !== loadSeq) return; // sudah ada permintaan yang lebih baru
+    const pages = Math.max(1, Math.ceil(data.total / data.pageSize));
+    if (view.page > pages) {
+      view.page = pages;
+      load();
+      return;
+    }
+    message("error", "");
+    for (const key of ["all", "new", "contacted"]) {
+      $(`count-${key}`).textContent = data.counts[key].toLocaleString("id-ID");
+    }
+    $("rows").replaceChildren(...data.items.map(leadRow));
+    message("empty", data.items.length ? ""
+      : view.search ? "Tidak ada lead yang cocok dengan pencarian."
+      : view.status === "all" ? "Belum ada data. Scrape lewat extension atau klik Import CSV."
+      : "Tidak ada lead dengan status ini.");
+    $("page-info").textContent = `Halaman ${view.page} dari ${pages} · ${data.total.toLocaleString("id-ID")} lead`;
+    $("prev").disabled = view.page <= 1;
+    $("next").disabled = view.page >= pages;
+    $("export-csv").disabled = $("export-xlsx").disabled = data.total === 0;
+  } catch (err) {
+    if (seq === loadSeq) message("error", `Gagal memuat data: ${err.message}`);
+  }
+}
+
+async function setContacted(lead, box) {
+  box.disabled = true;
+  message("error", "");
+  try {
+    await api(`/api/leads/${lead.id}`, json("PATCH", { contacted: box.checked }));
+    message("notice", `${lead.name} ditandai ${box.checked ? "sudah" : "belum"} dihubungi.`);
+    await load();
+  } catch (err) {
+    box.checked = !box.checked; // kembalikan karena tidak tersimpan
+    box.disabled = false;
+    message("error", `Gagal menyimpan status: ${err.message}`);
+  }
+}
+
+async function download(format) {
+  message("error", "");
+  try {
+    const res = await api(`/api/leads/export?${query({ format })}`);
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `leads-${new Date().toISOString().slice(0, 10)}.${format}`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  } catch (err) {
+    message("error", err.message);
+  }
+}
+
+// Import dijalankan satu per satu, urut nama supaya data terlama masuk dulu.
+async function importFiles(files) {
+  message("error", "");
+  const total = { read: 0, inserted: 0, duplicate: 0, invalid: 0 };
+  $("import").disabled = true;
+  try {
+    for (const file of [...files].sort((a, b) => a.name.localeCompare(b.name))) {
+      message("notice", `Mengimport ${file.name}...`);
+      const res = await api(`/api/places/import?name=${encodeURIComponent(file.name)}`, {
+        method: "POST",
+        headers: { "Content-Type": "text/csv" },
+        body: file,
+      });
+      const summary = await res.json();
+      for (const key of Object.keys(total)) total[key] += summary[key];
+    }
+    message("notice",
+      `Import selesai: ${total.read} baris, ${total.inserted} disimpan, ` +
+      `${total.duplicate} duplikat dilewati, ${total.invalid} tidak valid.`);
+  } catch (err) {
+    message("notice", "");
+    message("error", `Import gagal: ${err.message}`);
+  } finally {
+    $("import").disabled = false;
+  }
+  await load();
+}
+
+// ---------- Aksi ----------
+
+$("login-form").addEventListener("submit", login);
+$("logout").addEventListener("click", logout);
+$("refresh").addEventListener("click", load);
+for (const button of document.querySelectorAll("[data-status]")) {
+  button.addEventListener("click", () => {
+    view.status = button.dataset.status;
+    view.page = 1;
+    for (const other of document.querySelectorAll("[data-status]")) {
+      other.setAttribute("aria-pressed", String(other === button));
+    }
+    message("notice", "");
+    load();
+  });
+}
+$("search").addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    view.search = $("search").value.trim();
+    view.page = 1;
+    load();
+  }, 300);
+});
+$("prev").addEventListener("click", () => { view.page--; load(); });
+$("next").addEventListener("click", () => { view.page++; load(); });
+$("export-csv").addEventListener("click", () => download("csv"));
+$("export-xlsx").addEventListener("click", () => download("xlsx"));
+$("import").addEventListener("click", () => $("import-file").click());
+$("import-file").addEventListener("change", async (event) => {
+  await importFiles(event.target.files);
+  event.target.value = "";
+});
+// Data bisa berubah oleh scraping atau pengguna lain selagi tab tidak dilihat.
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && !$("app").hidden) load();
+});
+
+start();

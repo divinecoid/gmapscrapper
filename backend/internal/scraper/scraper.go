@@ -16,6 +16,7 @@ import (
 
 // Place adalah data satu bisnis.
 type Place struct {
+	ID      int64  `json:"id,omitempty"` // diisi oleh penyimpanan
 	Name    string `json:"name"`
 	Address string `json:"address"`
 	Website string `json:"website"`
@@ -24,6 +25,9 @@ type Place struct {
 	// CreatedAt adalah waktu data pertama kali disimpan ke database; diisi
 	// oleh penyimpanan, bukan oleh scraper.
 	CreatedAt time.Time `json:"createdAt"`
+	// ContactedAt adalah waktu bisnis ini ditandai sudah dihubungi; nil
+	// berarti belum.
+	ContactedAt *time.Time `json:"contactedAt"`
 }
 
 // Options mengatur satu kali proses scraping.

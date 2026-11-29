@@ -14,6 +14,9 @@ services:
     shm_size: 1gb
     environment:
       API_TOKEN: ${API_TOKEN:?API_TOKEN belum diisi}
+      # Login dashboard web. Tanpa password (min. 10 karakter), login nonaktif.
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       PGHOST: gmaps-db
       PGPORT: "5432"
       PGUSER: gmaps

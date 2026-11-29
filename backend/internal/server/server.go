@@ -13,6 +13,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -20,6 +21,7 @@ import (
 	"gmapscraper/internal/export"
 	"gmapscraper/internal/importer"
 	"gmapscraper/internal/scraper"
+	"gmapscraper/internal/web"
 )
 
 // StartRequest adalah body POST /api/jobs.
@@ -105,8 +107,13 @@ type Config struct {
 	ChromePath string // diteruskan ke scraper
 	NoSandbox  bool   // diteruskan ke scraper (perlu di dalam Docker)
 	// Token kosong berarti mode lokal: hanya boleh diakses lewat loopback.
-	// Kalau diisi, semua endpoint selain health wajib menyertakannya.
+	// Kalau diisi, API selain health dan login wajib memakai token (extension)
+	// atau sesi login (dashboard).
 	Token string
+	// AdminUser dan AdminPassword untuk login dashboard. Password yang lebih
+	// pendek dari MinPasswordLength menonaktifkan login.
+	AdminUser     string
+	AdminPassword string
 }
 
 // MinTokenLength adalah panjang minimal token mode server.
@@ -223,7 +230,13 @@ func New(m *Manager, cfg Config) http.Handler {
 		sendExport(w, r, "gmaps-semua-"+time.Now().Format("20060102-150405"), places)
 	})
 
-	return guard(cfg.Token, mux)
+	registerLeads(mux, m.store)
+	login := newAuth(cfg.AdminUser, cfg.AdminPassword)
+	login.register(mux, cfg.Token == "")
+	// Halaman dashboard. Isinya publik; datanya hanya lewat API di atas.
+	mux.Handle("GET /", web.Handler())
+
+	return guard(cfg.Token, login, mux)
 }
 
 // sendExport mengirim data sebagai file sesuai parameter ?format=.
@@ -259,23 +272,39 @@ func sendExport(w http.ResponseWriter, r *http.Request, name string, places []sc
 	_, _ = w.Write(buf.Bytes())
 }
 
-// guard membatasi akses ke extension browser dan tool seperti curl. Tanpa ini,
-// website mana pun yang sedang dibuka bisa menyuruh server scraping.
-func guard(token string, next http.Handler) http.Handler {
+func isLoopback(hostport string) bool {
+	host := hostport
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	return host == "127.0.0.1" || host == "localhost"
+}
+
+// sameOrigin memeriksa apakah request datang dari halaman server ini sendiri.
+// Di server, halaman itu harus dibuka lewat HTTPS.
+func sameOrigin(r *http.Request) bool {
+	u, err := url.Parse(r.Header.Get("Origin"))
+	return err == nil && u.Host == r.Host &&
+		(u.Scheme == "https" || (u.Scheme == "http" && isLoopback(r.Host)))
+}
+
+// publicAPI boleh diakses tanpa token maupun login.
+var publicAPI = map[string]bool{
+	"/api/health": true, "/api/auth/me": true, "/api/auth/login": true, "/api/auth/logout": true,
+}
+
+// guard membatasi akses ke dashboard, extension, dan tool seperti curl. Tanpa
+// ini, website mana pun yang sedang dibuka bisa menyuruh server scraping.
+func guard(token string, login *auth, next http.Handler) http.Handler {
 	want := sha256.Sum256([]byte("Bearer " + token))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if token == "" {
-			// Mode lokal. Cegah DNS rebinding: hanya terima Host loopback.
-			host := r.Host
-			if h, _, err := net.SplitHostPort(host); err == nil {
-				host = h
-			}
-			if host != "127.0.0.1" && host != "localhost" {
-				writeError(w, http.StatusForbidden, "host tidak diizinkan")
-				return
-			}
+		secureHeaders(w, r)
+		// Mode lokal. Cegah DNS rebinding: hanya terima Host loopback.
+		if token == "" && !isLoopback(r.Host) {
+			writeError(w, http.StatusForbidden, "host tidak diizinkan")
+			return
 		}
-		if origin := r.Header.Get("Origin"); origin != "" {
+		if origin := r.Header.Get("Origin"); origin != "" && !sameOrigin(r) {
 			if !strings.HasPrefix(origin, "chrome-extension://") {
 				writeError(w, http.StatusForbidden, "origin tidak diizinkan")
 				return
@@ -291,16 +320,41 @@ func guard(token string, next http.Handler) http.Handler {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
-		if token != "" && r.URL.Path != "/api/health" {
-			// Dibandingkan lewat hash dengan waktu konstan.
-			got := sha256.Sum256([]byte(r.Header.Get("Authorization")))
-			if subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
-				writeError(w, http.StatusUnauthorized, "token API salah atau belum diisi")
-				return
-			}
+		if token == "" || !strings.HasPrefix(r.URL.Path, "/api/") || publicAPI[r.URL.Path] {
+			next.ServeHTTP(w, r)
+			return
+		}
+		// Dibandingkan lewat hash dengan waktu konstan.
+		got := sha256.Sum256([]byte(r.Header.Get("Authorization")))
+		if subtle.ConstantTimeCompare(got[:], want[:]) == 1 {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if !login.loggedIn(r) {
+			writeError(w, http.StatusUnauthorized, "token API salah, atau belum login")
+			return
+		}
+		// Cookie terkirim otomatis oleh browser, jadi request yang mengubah data
+		// wajib datang dari halaman ini sendiri. SameSite saja tidak cukup:
+		// subdomain lain dianggap satu situs.
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !sameOrigin(r) {
+			writeError(w, http.StatusForbidden, "origin tidak diizinkan")
+			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func secureHeaders(w http.ResponseWriter, r *http.Request) {
+	h := w.Header()
+	h.Set("Content-Security-Policy",
+		"default-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("X-Frame-Options", "DENY")
+	h.Set("Referrer-Policy", "no-referrer")
+	if !isLoopback(r.Host) {
+		h.Set("Strict-Transport-Security", "max-age=31536000")
+	}
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

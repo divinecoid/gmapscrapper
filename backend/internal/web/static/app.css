@@ -1,0 +1,107 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f4f6f7;
+  --card: #ffffff;
+  --text: #1f2328;
+  --muted: #5f6b76;
+  --border: #d8dee4;
+  --accent: #00727f;
+  --accent-soft: #e0f2f3;
+  --danger: #b3261e;
+  --done: #eef8f0;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #16181b;
+    --card: #202327;
+    --text: #e6e8ea;
+    --muted: #9aa5b1;
+    --border: #363b42;
+    --accent: #2196a5;
+    --accent-soft: #17353a;
+    --danger: #e5675f;
+    --done: #1a2a1f;
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, "Segoe UI", sans-serif; }
+h1 { margin: 0; font-size: 20px; }
+a { color: var(--accent); }
+.muted { color: var(--muted); }
+.error { color: var(--danger); }
+
+input[type="text"], input:not([type]), input[type="password"], input[type="search"] {
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+}
+
+button {
+  padding: 9px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+button.secondary { background: var(--card); color: var(--text); border-color: var(--border); }
+button:disabled { opacity: .5; cursor: default; }
+
+.login { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
+.card { width: 100%; max-width: 360px; padding: 28px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; }
+.card label { display: block; margin: 14px 0 4px; font-weight: 600; }
+.card button { width: 100%; margin-top: 20px; }
+
+header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 24px; background: var(--card); border-bottom: 1px solid var(--border); }
+.actions { display: flex; gap: 8px; }
+.content { max-width: 1400px; margin: 0 auto; padding: 20px 24px 40px; }
+
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.stats button { display: flex; flex-direction: column; align-items: flex-start; background: var(--card); color: var(--text); border-color: var(--border); }
+.stats button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.stats span { font-weight: 400; color: var(--muted); }
+.stats strong { font-size: 24px; }
+
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.toolbar input { flex: 1 1 260px; width: auto; }
+.notice { padding: 8px 12px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent-soft); }
+
+table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--border); }
+th, td { padding: 10px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+th { font-size: 12px; color: var(--muted); }
+tr.done { background: var(--done); }
+td.status { width: 130px; }
+td.status label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+td.status input { width: 18px; height: 18px; accent-color: var(--accent); }
+td.status small, td.name a { display: block; font-size: 12px; }
+td.status small { color: var(--muted); margin-top: 2px; }
+td.name { width: 22%; }
+td.address { width: 30%; }
+td.phone { white-space: nowrap; }
+.empty { text-align: center; padding: 24px; }
+
+.pager { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 16px; }
+
+/* Layar sempit: tiap lead jadi satu kartu. */
+@media (max-width: 800px) {
+  header, .content { padding-left: 16px; padding-right: 16px; }
+  .stats { gap: 8px; }
+  .stats strong { font-size: 20px; }
+  table, tbody, tr, td { display: block; }
+  table { border: 0; background: none; }
+  thead { display: none; }
+  tr { margin-bottom: 10px; padding: 6px 0; background: var(--card); border: 1px solid var(--border); border-radius: 10px; }
+  td, td.status, td.name, td.address { width: auto; padding: 4px 12px; border: 0; }
+  td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); font-size: 12px; }
+  td.status small { display: inline; margin-left: 6px; }
+}

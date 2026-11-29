@@ -3,7 +3,8 @@
 Mengumpulkan **nama bisnis, alamat, website, dan nomor telepon** dari Google Maps.
 
 - `backend/`: server Go. Menjalankan Chrome (headless) lewat [chromedp](https://github.com/chromedp/chromedp) untuk scraping, menyimpan hasilnya ke PostgreSQL, lalu menyediakan API dan export CSV/Excel. Bisa dijalankan di komputer sendiri atau di server.
-- `extension/`: extension Chrome/Edge (side panel) sebagai tampilannya. Tidak perlu build.
+- `extension/`: extension Chrome/Edge (side panel) untuk menjalankan scraping. Tidak perlu build.
+- Dashboard web (dibuka di alamat server) untuk melihat lead dan menandai yang sudah dihubungi. Halamannya ada di `backend/internal/web/static/`.
 
 ## Kebutuhan
 
@@ -17,7 +18,7 @@ Mengumpulkan **nama bisnis, alamat, website, dan nomor telepon** dari Google Map
 
 1. Buat record DNS `A` untuk domain aplikasi (misalnya `leads.divine.co.id`) ke IP server.
 2. Di Dokploy, buat service **Compose** dari repository ini, branch `main`, compose path `./docker-compose.yml`.
-3. Tab **Environment**, isi `API_TOKEN` dan `POSTGRES_PASSWORD`. Buat masing-masing nilai acak dengan perintah ini:
+3. Tab **Environment**, isi `API_TOKEN`, `POSTGRES_PASSWORD`, dan `ADMIN_PASSWORD` (login dashboard, minimal 10 karakter; username default `admin`, ganti lewat `ADMIN_USERNAME`). Nilai acak bisa dibuat dengan perintah ini:
 
    ```powershell
    $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString('x2') })
@@ -45,6 +46,20 @@ Hal yang perlu diperhatikan:
 - IP server (data center) lebih mudah terkena CAPTCHA dari Google dibanding koneksi rumah.
 - Chrome di container berjalan tanpa sandbox bawaannya (sebagai user biasa).
 - Opsi "Tampilkan jendela browser" tidak tersedia di server.
+
+## Dashboard lead
+
+Buka alamat server di browser (`https://leads.divine.co.id`), lalu masuk dengan `ADMIN_USERNAME` dan `ADMIN_PASSWORD`.
+
+- Daftar lead, terbaru di atas, 50 per halaman, dengan pencarian nama, alamat, dan telepon.
+- Centang **Dihubungi** untuk menandai lead yang sudah dikontak; waktunya ikut dicatat. Hilangkan centang untuk membatalkan.
+- Saring **Semua**, **Belum dihubungi**, atau **Sudah dihubungi**.
+- Export Excel/CSV mengikuti saringan dan pencarian yang sedang dipakai.
+- **Import CSV** untuk memasukkan file hasil export.
+
+Satu akun dipakai bersama; tidak dicatat siapa yang menandai. Sesi login berlaku 7 hari dan berakhir saat server dijalankan ulang (misalnya setelah deploy). Lima kali gagal login dari satu IP memblokir IP itu selama 15 menit. Ganti password dengan mengubah `ADMIN_PASSWORD` lalu deploy ulang.
+
+Di komputer sendiri (tanpa `API_TOKEN`), dashboard di `http://127.0.0.1:8787` terbuka tanpa login.
 
 ## Cara pakai di komputer sendiri
 
@@ -103,6 +118,7 @@ Setiap data langsung disimpan ke PostgreSQL begitu diambil, jadi tidak hilang ka
 | `created_at` | Waktu pertama kali disimpan (`timestamptz`; waktu lokal di extension dan export) |
 | `place_key` | ID tempat di Google Maps (unik) |
 | `identity_key` | Nama + alamat, atau nama + telepon, yang sudah dinormalkan (unik) |
+| `contacted_at` | Waktu ditandai sudah dihubungi; kosong berarti belum |
 
 Data dianggap sudah ada kalau salah satu cocok:
 
@@ -150,6 +166,7 @@ Untuk Excel, pakai **Download Excel**: nomor telepon disimpan sebagai teks. Di C
 |---|---|
 | "Server mati" di extension | Pastikan server (`go run .` atau container) jalan dan alamatnya benar. |
 | "Token salah" di extension | Samakan token di Pengaturan server dengan `API_TOKEN` di server. |
+| "Login belum dikonfigurasi" di dashboard | Isi `ADMIN_PASSWORD` (min. 10 karakter) di environment server, lalu deploy ulang. |
 | "gagal terhubung ke PostgreSQL" | Pastikan service PostgreSQL jalan dan isi `backend/.env` benar. |
 | Lupa password PostgreSQL | Jalankan `tools/reset-postgres-password.ps1` di PowerShell "Run as administrator". Aplikasi lain yang memakai user yang sama harus ikut diperbarui password-nya. |
 | "gagal menjalankan Chrome/Edge" | Jalankan dengan `go run . -chrome "C:\path\ke\chrome.exe"`. |

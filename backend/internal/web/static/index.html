@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Leads</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="app.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main id="login" class="login" hidden>
+    <form id="login-form" class="card">
+      <h1>Leads</h1>
+      <p class="muted">Masuk untuk melihat data lead.</p>
+      <label for="username">Username</label>
+      <input id="username" name="username" autocomplete="username" autocapitalize="none" required>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+      <p id="login-error" class="error" role="alert" hidden></p>
+      <button id="login-button">Masuk</button>
+    </form>
+  </main>
+
+  <div id="app" hidden>
+    <header>
+      <h1>Leads</h1>
+      <div class="actions">
+        <button type="button" id="import" class="secondary">Import CSV</button>
+        <input id="import-file" type="file" accept=".csv,text/csv" multiple hidden>
+        <button type="button" id="logout" class="secondary">Keluar</button>
+      </div>
+    </header>
+
+    <main class="content">
+      <nav class="stats" aria-label="Saring status">
+        <button type="button" data-status="all" aria-pressed="true"><span>Semua</span><strong id="count-all">-</strong></button>
+        <button type="button" data-status="new" aria-pressed="false"><span>Belum dihubungi</span><strong id="count-new">-</strong></button>
+        <button type="button" data-status="contacted" aria-pressed="false"><span>Sudah dihubungi</span><strong id="count-contacted">-</strong></button>
+      </nav>
+
+      <div class="toolbar">
+        <input id="search" type="search" maxlength="200" placeholder="Cari nama, alamat, atau telepon" aria-label="Cari lead">
+        <button type="button" id="refresh" class="secondary">Muat ulang</button>
+        <button type="button" id="export-xlsx" class="secondary">Excel</button>
+        <button type="button" id="export-csv" class="secondary">CSV</button>
+      </div>
+
+      <p id="notice" class="notice" role="status" hidden></p>
+      <p id="error" class="error" role="alert" hidden></p>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Dihubungi</th>
+            <th>Nama bisnis</th>
+            <th>Alamat</th>
+            <th>Telepon</th>
+            <th>Website</th>
+            <th>Created At</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p id="empty" class="muted empty" hidden></p>
+
+      <nav class="pager" aria-label="Halaman">
+        <button type="button" id="prev" class="secondary">Sebelumnya</button>
+        <span id="page-info" class="muted"></span>
+        <button type="button" id="next" class="secondary">Berikutnya</button>
+      </nav>
+    </main>
+  </div>
+</body>
+</html>

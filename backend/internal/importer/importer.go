@@ -35,7 +35,11 @@ const (
 	colPhone   = "Nomor Telepon"
 	colURL     = "Link Google Maps"
 	colCreated = "Created At" // tidak ada di file versi lama
+	colContact = "Dihubungi"  // idem; kosong berarti belum
 )
+
+// timeLayout adalah format waktu di file export.
+const timeLayout = "2006-01-02 15:04:05"
 
 // File mengimpor satu CSV. Aman dijalankan berulang: data yang sudah ada
 // dilewati.
@@ -136,10 +140,17 @@ func Parse(r io.Reader, fallback time.Time) ([]scraper.Place, error) {
 			Phone: cell(colPhone), MapsURL: cell(colURL), CreatedAt: fallback,
 		}
 		if created := cell(colCreated); created != "" {
-			p.CreatedAt, err = time.ParseInLocation("2006-01-02 15:04:05", created, time.Local)
+			p.CreatedAt, err = time.ParseInLocation(timeLayout, created, time.Local)
 			if err != nil {
 				return nil, fmt.Errorf("baris %d: format Created At %q tidak dikenali", line, created)
 			}
+		}
+		if contacted := cell(colContact); contacted != "" {
+			t, err := time.ParseInLocation(timeLayout, contacted, time.Local)
+			if err != nil {
+				return nil, fmt.Errorf("baris %d: format Dihubungi %q tidak dikenali", line, contacted)
+			}
+			p.ContactedAt = &t
 		}
 		places = append(places, p)
 	}

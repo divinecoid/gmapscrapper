@@ -37,6 +37,13 @@ CREATE TABLE IF NOT EXISTS places (
 	created_at   TIMESTAMPTZ NOT NULL
 )`
 
+// migrations dijalankan setiap kali database dibuka, jadi harus aman diulang.
+var migrations = []string{
+	schema,
+	// NULL berarti belum dihubungi.
+	`ALTER TABLE places ADD COLUMN IF NOT EXISTS contacted_at TIMESTAMPTZ`,
+}
+
 const (
 	// DefaultDatabase dipakai kalau nama database tidak diisi.
 	DefaultDatabase = "gmapscraper"
@@ -86,9 +93,11 @@ func Open(connString string) (*Store, error) {
 		return nil, fmt.Errorf("gagal terhubung ke PostgreSQL %s: %w", name, err)
 	}
 	db.SetMaxOpenConns(5)
-	if _, err := db.ExecContext(ctx, schema); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("gagal menyiapkan tabel di %s: %w", name, err)
+	for _, statement := range migrations {
+		if _, err := db.ExecContext(ctx, statement); err != nil {
+			db.Close()
+			return nil, fmt.Errorf("gagal menyiapkan tabel di %s: %w", name, err)
+		}
 	}
 	return &Store{db: db, name: name}, nil
 }
@@ -147,43 +156,129 @@ func (s *Store) Insert(p scraper.Place) (saved scraper.Place, inserted bool, err
 
 	ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)
 	defer cancel()
-	res, err := s.db.ExecContext(ctx, `
-		INSERT INTO places (place_key, identity_key, name, address, website, phone, maps_url, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-		ON CONFLICT DO NOTHING`,
-		scraper.PlaceKey(p.MapsURL), identity, p.Name, p.Address, p.Website, p.Phone, p.MapsURL, p.CreatedAt)
+	err = s.db.QueryRowContext(ctx, `
+		INSERT INTO places (place_key, identity_key, name, address, website, phone, maps_url, created_at, contacted_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		ON CONFLICT DO NOTHING
+		RETURNING id`,
+		scraper.PlaceKey(p.MapsURL), identity, p.Name, p.Address, p.Website, p.Phone, p.MapsURL,
+		p.CreatedAt, p.ContactedAt).Scan(&p.ID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return p, false, nil
+	}
 	if err != nil {
 		return p, false, err
 	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return p, false, err
-	}
-	return p, n == 1, nil
+	return p, true, nil
 }
 
-// All mengembalikan semua data, dari yang paling lama disimpan.
-func (s *Store) All() ([]scraper.Place, error) {
+// columns dan scanPlace harus berurutan sama.
+const columns = `id, name, address, website, phone, maps_url, created_at, contacted_at`
+
+func scanPlace(row interface{ Scan(...any) error }) (scraper.Place, error) {
+	var p scraper.Place
+	err := row.Scan(&p.ID, &p.Name, &p.Address, &p.Website, &p.Phone, &p.MapsURL, &p.CreatedAt, &p.ContactedAt)
+	p.CreatedAt = p.CreatedAt.UTC()
+	if p.ContactedAt != nil {
+		utc := p.ContactedAt.UTC()
+		p.ContactedAt = &utc
+	}
+	return p, err
+}
+
+func (s *Store) query(query string, args ...any) ([]scraper.Place, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT name, address, website, phone, maps_url, created_at
-		FROM places ORDER BY created_at, id`)
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	var places []scraper.Place
+	places := []scraper.Place{}
 	for rows.Next() {
-		var p scraper.Place
-		if err := rows.Scan(&p.Name, &p.Address, &p.Website, &p.Phone, &p.MapsURL, &p.CreatedAt); err != nil {
+		p, err := scanPlace(rows)
+		if err != nil {
 			return nil, err
 		}
-		p.CreatedAt = p.CreatedAt.UTC()
 		places = append(places, p)
 	}
 	return places, rows.Err()
+}
+
+// All mengembalikan semua data, dari yang paling lama disimpan.
+func (s *Store) All() ([]scraper.Place, error) {
+	return s.query(`SELECT ` + columns + ` FROM places ORDER BY created_at, id`)
+}
+
+// Status kontak untuk menyaring daftar lead.
+const (
+	StatusAll       = ""
+	StatusContacted = "contacted"
+	StatusNew       = "new" // belum dihubungi
+)
+
+// Filter menyaring daftar lead.
+type Filter struct {
+	Status string // StatusAll, StatusContacted, atau StatusNew
+	Search string // dicari di nama, alamat, dan telepon
+	Limit  int    // 0 berarti semua
+	Offset int
+}
+
+const searchCondition = `($1 = '' OR name ILIKE $1 OR address ILIKE $1 OR phone ILIKE $1)`
+
+// searchPattern mengubah kata pencarian menjadi pola ILIKE; "%" dan "_" dari
+// pengguna dicari apa adanya.
+func searchPattern(search string) string {
+	search = strings.TrimSpace(search)
+	if search == "" {
+		return ""
+	}
+	return "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(search) + "%"
+}
+
+// List mengembalikan lead yang cocok, dari yang paling baru disimpan.
+func (s *Store) List(f Filter) ([]scraper.Place, error) {
+	return s.query(`
+		SELECT `+columns+` FROM places
+		WHERE `+searchCondition+`
+		  AND ($2 = '' OR ($2 = 'contacted' AND contacted_at IS NOT NULL)
+		               OR ($2 = 'new' AND contacted_at IS NULL))
+		ORDER BY created_at DESC, id DESC
+		LIMIT NULLIF($3::int, 0) OFFSET $4`,
+		searchPattern(f.Search), f.Status, f.Limit, f.Offset)
+}
+
+// Counts menghitung seluruh lead yang cocok dengan pencarian, dan berapa di
+// antaranya yang sudah dihubungi.
+func (s *Store) Counts(search string) (all, contacted int, err error) {
+	ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)
+	defer cancel()
+	err = s.db.QueryRowContext(ctx,
+		`SELECT COUNT(*), COUNT(contacted_at) FROM places WHERE `+searchCondition,
+		searchPattern(search)).Scan(&all, &contacted)
+	return all, contacted, err
+}
+
+// ErrNotFound berarti lead dengan ID tersebut tidak ada.
+var ErrNotFound = errors.New("data tidak ditemukan")
+
+// SetContacted menandai lead sudah atau belum dihubungi. Menandai ulang yang
+// sudah dihubungi tidak mengubah waktu pertamanya.
+func (s *Store) SetContacted(id int64, contacted bool) (scraper.Place, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)
+	defer cancel()
+	p, err := scanPlace(s.db.QueryRowContext(ctx, `
+		UPDATE places
+		SET contacted_at = CASE WHEN $2::boolean THEN COALESCE(contacted_at, $3::timestamptz) END
+		WHERE id = $1
+		RETURNING `+columns,
+		id, contacted, time.Now().UTC().Truncate(time.Second)))
+	if errors.Is(err, sql.ErrNoRows) {
+		return p, ErrNotFound
+	}
+	return p, err
 }
 
 // Count mengembalikan jumlah data tersimpan.
