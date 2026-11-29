@@ -54,6 +54,7 @@ Buka alamat server di browser (`https://leads.divine.co.id`), lalu masuk dengan 
 - Daftar lead, terbaru di atas, 50 per halaman, dengan pencarian nama, alamat, dan telepon.
 - Centang **Dihubungi** untuk menandai lead yang sudah dikontak; waktunya ikut dicatat. Hilangkan centang untuk membatalkan.
 - Saring **Semua**, **Belum dihubungi**, atau **Sudah dihubungi**.
+- Tombol **Chat WhatsApp** pada nomor HP membuka `wa.me` di tab baru. Pesan tidak terkirim otomatis dan status **Dihubungi** tetap dicentang manual. Nomor HP belum tentu terdaftar di WhatsApp.
 - Saring jenis nomor, bisa digabung dengan saringan status:
 
   | Pilihan | Nomor |

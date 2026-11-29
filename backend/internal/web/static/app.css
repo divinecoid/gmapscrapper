@@ -94,6 +94,7 @@ td.status small { color: var(--muted); margin-top: 2px; }
 td.name { width: 22%; }
 td.address { width: 30%; }
 td.phone { white-space: nowrap; }
+td.phone a.wa { display: block; width: fit-content; margin-top: 6px; padding: 3px 10px; border: 1px solid #0f7a40; border-radius: 99px; background: #0f7a40; color: #fff; font-size: 12px; font-weight: 600; text-decoration: none; }
 .empty { text-align: center; padding: 24px; }
 
 .pager { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 16px; }

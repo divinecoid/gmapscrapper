@@ -155,6 +155,17 @@ function leadRow(lead) {
       badge.textContent = PHONE_LABELS[lead.phoneType];
       phone.append(badge);
     }
+    // Hanya nomor HP; membuka chat tidak mengirim pesan dan tidak mengubah status.
+    if (lead.phoneType === "mobile") {
+      const chat = document.createElement("a");
+      chat.className = "wa";
+      chat.textContent = "Chat WhatsApp";
+      chat.href = whatsappURL(lead.phone);
+      chat.target = "_blank";
+      chat.rel = "noreferrer";
+      chat.setAttribute("aria-label", `Chat WhatsApp: ${lead.name}`);
+      phone.append(chat);
+    }
   } else {
     phone.append("-");
   }
@@ -165,6 +176,11 @@ function leadRow(lead) {
 
   cell(row, "", "Created At").append(formatTime(lead.createdAt));
   return row;
+}
+
+// wa.me meminta nomor berkode negara tanpa tanda apa pun: 0812... menjadi 62812...
+function whatsappURL(phone) {
+  return `https://wa.me/${phone.replace(/\D/g, "").replace(/^(0|620?)/, "62")}`;
 }
 
 function query(extra) {
