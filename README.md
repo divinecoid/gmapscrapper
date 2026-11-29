@@ -23,8 +23,17 @@ Mengumpulkan **nama bisnis, alamat, website, dan nomor telepon** dari Google Map
    $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString('x2') })
    ```
 
-4. Tab **Domains**, tambah domain untuk service `app`, port `8787`, HTTPS dengan Let's Encrypt.
-5. Klik **Deploy**.
+4. Klik **Deploy**. Aplikasi terbuka di `127.0.0.1:8787` pada server (ganti lewat variabel `APP_HOST_PORT` kalau port itu sudah dipakai).
+5. Sambungkan domain, sesuai reverse proxy di server:
+   - **nginx di host** (dipakai di server `leads.divine.co.id`): login SSH ke server, lalu jalankan skrip di bawah. Butuh `certbot` dengan plugin nginx.
+
+     ```bash
+     curl -fsSLO https://raw.githubusercontent.com/divinecoid/gmapscrapper/main/deploy/setup-nginx.sh
+     sudo bash setup-nginx.sh leads.divine.co.id 8787
+     ```
+
+     [Skrip itu](deploy/setup-nginx.sh) hanya menambah satu file konfigurasi, dan membatalkannya kalau gagal.
+   - **Traefik bawaan Dokploy**: tab **Domains**, service `app`, port `8787`, HTTPS dengan Let's Encrypt, lalu deploy ulang.
 6. Di extension, buka **Pengaturan server**, isi `https://leads.divine.co.id` dan token tadi.
 7. Untuk memindahkan data lama, klik **Import CSV ke database** dan pilih file CSV-nya.
 

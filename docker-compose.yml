@@ -1,8 +1,11 @@
 # Deploy server (Dokploy atau Docker Compose biasa). Wajib mengisi dua variabel
 # environment: API_TOKEN dan POSTGRES_PASSWORD (lihat .env.example).
 #
-# Port tidak dipublikasikan ke host. Akses dari luar lewat reverse proxy dengan
-# HTTPS (di Dokploy: tab Domains, service "app", port 8787).
+# Aplikasi hanya dibuka di 127.0.0.1:APP_HOST_PORT (default 8787) pada host,
+# tidak bisa diakses langsung dari internet. Akses dari luar lewat reverse proxy
+# dengan HTTPS:
+#   - nginx di host: jalankan deploy/setup-nginx.sh di server.
+#   - Traefik bawaan Dokploy: tab Domains, service "app", port 8787.
 services:
   app:
     build: ./backend
@@ -18,8 +21,8 @@ services:
       PGDATABASE: gmapscraper
       PGSSLMODE: disable # koneksi hanya lewat jaringan internal
       TZ: Asia/Jakarta
-    expose:
-      - "8787"
+    ports:
+      - "127.0.0.1:${APP_HOST_PORT:-8787}:8787"
     depends_on:
       gmaps-db:
         condition: service_healthy
