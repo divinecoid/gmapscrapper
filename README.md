@@ -52,6 +52,7 @@ Hal yang perlu diperhatikan:
 Buka alamat server di browser (`https://leads.divine.co.id`), lalu masuk dengan `ADMIN_USERNAME` dan `ADMIN_PASSWORD`.
 
 - Daftar lead, terbaru di atas, 50 per halaman, dengan pencarian nama, alamat, dan telepon.
+- Kolom **Nama Getcontact** diisi manual: ketik langsung di tabel, tersimpan saat menekan Enter atau pindah dari kolom (Esc membatalkan).
 - Centang **Dihubungi** untuk menandai lead yang sudah dikontak; waktunya ikut dicatat. Hilangkan centang untuk membatalkan.
 - Saring **Semua**, **Belum dihubungi**, atau **Sudah dihubungi**.
 - Tombol **Chat WhatsApp** pada nomor HP membuka `wa.me` di tab baru. Pesan tidak terkirim otomatis dan status **Dihubungi** tetap dicentang manual. Nomor HP belum tentu terdaftar di WhatsApp.

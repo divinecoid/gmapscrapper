@@ -262,3 +262,50 @@ func TestClientIP(t *testing.T) {
 		}
 	}
 }
+
+func TestEditGetcontactName(t *testing.T) {
+	b, _ := dashboard(t, testPassword)
+	if w := b.do("PATCH", "/api/leads/1", `{"getcontactName":"Budi"}`); w.Code != 401 {
+		t.Errorf("tanpa login: %d", w.Code)
+	}
+	b.login("admin", testPassword)
+
+	lead := func() scraper.Place {
+		var l struct{ Items []scraper.Place }
+		w := b.do("GET", "/api/leads", "")
+		if err := json.Unmarshal(w.Body.Bytes(), &l); err != nil || len(l.Items) != 1 {
+			t.Fatal(w.Code, w.Body, err)
+		}
+		return l.Items[0]
+	}
+	path := "/api/leads/" + string(mustJSON(lead().ID))
+	body := func(name string) string { return `{"getcontactName":` + string(mustJSON(name)) + `}` }
+
+	longest := strings.Repeat("é", maxNameLength)
+	for _, name := range []string{"  Pak Budi <Gudang>  ", longest, ""} {
+		if w := b.do("PATCH", path, body(name)); w.Code != 200 {
+			t.Fatalf("%q: %d %s", name, w.Code, w.Body)
+		}
+		if got := lead(); got.GetcontactName != strings.TrimSpace(name) || got.ContactedAt != nil {
+			t.Errorf("%q tersimpan sebagai %+v", name, got)
+		}
+	}
+	for _, c := range []struct {
+		path, body string
+		want       int
+	}{
+		{path, body(longest + "a"), 400},
+		{path, body("a\x00b"), 400},
+		{path, `{"getcontactName":1}`, 400},
+		{path, `{"getcontactName":null}`, 400},
+		{path, `{"getcontactName":"x","contacted":true}`, 400},
+		{"/api/leads/999999", body("x"), 404},
+	} {
+		if w := b.do("PATCH", c.path, c.body); w.Code != c.want {
+			t.Errorf("%s %s: %d, want %d", c.path, c.body, w.Code, c.want)
+		}
+	}
+	if got := lead(); got.GetcontactName != "" || got.ContactedAt != nil {
+		t.Errorf("permintaan yang ditolak tidak boleh mengubah data: %+v", got)
+	}
+}

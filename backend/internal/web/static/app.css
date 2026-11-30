@@ -91,10 +91,16 @@ td.status label { display: flex; align-items: center; gap: 8px; cursor: pointer;
 td.status input { width: 18px; height: 18px; accent-color: var(--accent); }
 td.status small, td.name a { display: block; font-size: 12px; }
 td.status small { color: var(--muted); margin-top: 2px; }
-td.name { width: 22%; }
-td.address { width: 30%; }
+td.name { width: 17%; }
+td.address { width: 21%; }
 td.phone { white-space: nowrap; }
 td.phone a.wa { display: block; width: fit-content; margin-top: 6px; padding: 3px 10px; border: 1px solid #0f7a40; border-radius: 99px; background: #0f7a40; color: #fff; font-size: 12px; font-weight: 600; text-decoration: none; }
+td.getcontact { width: 16%; min-width: 180px; }
+td.website { min-width: 130px; }
+td.created { min-width: 110px; }
+td.getcontact input { padding: 6px 8px; }
+td.getcontact input.saved { border-color: #0f7a40; box-shadow: 0 0 0 1px #0f7a40; }
+td.getcontact input.failed { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
 .empty { text-align: center; padding: 24px; }
 
 .pager { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 16px; }
@@ -108,7 +114,7 @@ td.phone a.wa { display: block; width: fit-content; margin-top: 6px; padding: 3p
   table { border: 0; background: none; }
   thead { display: none; }
   tr { margin-bottom: 10px; padding: 6px 0; background: var(--card); border: 1px solid var(--border); border-radius: 10px; }
-  td, td.status, td.name, td.address { width: auto; padding: 4px 12px; border: 0; }
+  td, td.status, td.name, td.address, td.getcontact, td.website, td.created { width: auto; min-width: 0; padding: 4px 12px; border: 0; }
   td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); font-size: 12px; }
   td.status small { display: inline; margin-left: 6px; }
 }

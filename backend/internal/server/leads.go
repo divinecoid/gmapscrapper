@@ -17,7 +17,10 @@ import (
 	"gmapscraper/internal/store"
 )
 
-const leadsPageSize = 50
+const (
+	leadsPageSize = 50
+	maxNameLength = 200 // karakter
+)
 
 // leadFilter membaca ?status=, ?phone=, dan ?q=.
 func leadFilter(r *http.Request) (store.Filter, error) {
@@ -98,13 +101,27 @@ func registerLeads(mux *http.ServeMux, db *store.Store) {
 			return
 		}
 		var req struct {
-			Contacted *bool `json:"contacted"`
+			Contacted      *bool   `json:"contacted"`
+			GetcontactName *string `json:"getcontactName"`
 		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<12)).Decode(&req); err != nil || req.Contacted == nil {
-			writeError(w, http.StatusBadRequest, `body harus {"contacted": true atau false}`)
+		// Satu permintaan mengubah tepat satu hal.
+		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<12)).Decode(&req); err != nil ||
+			(req.Contacted == nil) == (req.GetcontactName == nil) {
+			writeError(w, http.StatusBadRequest,
+				`body harus {"contacted": true atau false} atau {"getcontactName": "..."}`)
 			return
 		}
-		lead, err := db.SetContacted(id, *req.Contacted)
+		var lead scraper.Place
+		if req.Contacted != nil {
+			lead, err = db.SetContacted(id, *req.Contacted)
+		} else {
+			name := strings.TrimSpace(*req.GetcontactName)
+			if strings.ContainsRune(name, 0) || utf8.RuneCountInString(name) > maxNameLength {
+				writeError(w, http.StatusBadRequest, "nama Getcontact tidak valid (maks. 200 karakter)")
+				return
+			}
+			lead, err = db.SetGetcontactName(id, name)
+		}
 		switch {
 		case errors.Is(err, store.ErrNotFound):
 			writeError(w, http.StatusNotFound, err.Error())

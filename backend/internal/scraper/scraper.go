@@ -31,6 +31,9 @@ type Place struct {
 	// PhoneType adalah jenis nomor telepon (HP, kantor, dan seterusnya);
 	// diisi oleh penyimpanan saat data dibaca.
 	PhoneType string `json:"phoneType,omitempty"`
+	// GetcontactName adalah nama pemilik nomor menurut Getcontact, diisi
+	// manual lewat dashboard.
+	GetcontactName string `json:"getcontactName"`
 }
 
 // Options mengatur satu kali proses scraping.

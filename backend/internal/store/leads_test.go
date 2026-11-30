@@ -107,14 +107,22 @@ func TestMigrateOldTable(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for range 2 {
+	for run := range 2 {
 		s, err := store.Open(connString)
 		if err != nil {
 			t.Fatal(err)
 		}
 		all, err := s.All()
+		if run == 1 && (len(all) != 1 || all[0].GetcontactName != "Budi") {
+			t.Fatalf("nama hilang: %+v %v", all, err)
+		}
 		if err != nil || len(all) != 1 || all[0].Name != "Lama" || all[0].ContactedAt != nil {
 			t.Fatalf("%+v %v", all, err)
+		}
+		// Putaran kedua memastikan migrasi ulang tidak menghapus isinya.
+		saved, err := s.SetGetcontactName(all[0].ID, " Budi ")
+		if err != nil || saved.GetcontactName != "Budi" {
+			t.Fatalf("%+v %v", saved, err)
 		}
 		s.Close()
 	}

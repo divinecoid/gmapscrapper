@@ -6,6 +6,12 @@ const view = { status: "all", phone: "all", search: "", page: 1 };
 const PHONE_LABELS = { mobile: "HP", landline: "Kantor", other: "Lainnya" };
 let loadSeq = 0;
 let searchTimer = 0;
+// Nama Getcontact diedit langsung di tabel, per ID lead.
+const drafts = new Map(); // ketikan yang belum tersimpan
+const pending = new Map(); // penyimpanan yang sedang berjalan: {name, done}
+const justSaved = new Map(); // hasil simpan terakhir: {name, seq}
+const failed = new Set(); // ID yang gagal disimpan
+let rendering = false; // true selagi baris tabel diganti
 
 async function api(path, options) {
   const res = await fetch(path, { cache: "no-store", ...options });
@@ -36,7 +42,7 @@ function message(id, text) {
 function showLogin(text) {
   $("app").hidden = true;
   $("login").hidden = false;
-  $("rows").replaceChildren(); // data tidak boleh tertinggal di halaman
+  renderRows([]); // data tidak boleh tertinggal di halaman
   message("login-error", text);
   $("username").focus();
 }
@@ -82,6 +88,9 @@ async function login(event) {
 async function logout() {
   try {
     await api("/api/auth/logout", { method: "POST" });
+    drafts.clear();
+    justSaved.clear();
+    failed.clear();
     message("notice", "");
     showLogin();
   } catch (err) {
@@ -170,17 +179,120 @@ function leadRow(lead) {
     phone.append("-");
   }
 
-  const site = cell(row, "", "Website");
+  cell(row, "getcontact", "Nama Getcontact").append(getcontactInput(lead));
+
+  const site = cell(row, "website", "Website");
   if (lead.website) link(site, lead.website, lead.website);
   else site.append("-");
 
-  cell(row, "", "Created At").append(formatTime(lead.createdAt));
+  cell(row, "created", "Created At").append(formatTime(lead.createdAt));
   return row;
 }
 
 // wa.me meminta nomor berkode negara tanpa tanda apa pun: 0812... menjadi 62812...
 function whatsappURL(phone) {
   return `https://wa.me/${phone.replace(/\D/g, "").replace(/^(0|620?)/, "62")}`;
+}
+
+// Mengganti isi tabel tanpa kehilangan posisi ketik di kolom Nama Getcontact.
+function renderRows(leads) {
+  const active = document.activeElement;
+  const id = active?.dataset?.leadId;
+  const selection = id && [active.selectionStart, active.selectionEnd];
+  // Menghapus input yang sedang aktif memicu "blur"; itu bukan selesai mengetik.
+  rendering = true;
+  $("rows").replaceChildren(...leads.map(leadRow));
+  rendering = false;
+  const next = id && nameInput(id);
+  if (next) {
+    next.focus({ preventScroll: true });
+    next.setSelectionRange(...selection);
+  }
+}
+
+// ---------- Nama Getcontact ----------
+
+const nameInput = (id) => $("rows").querySelector(`input[data-lead-id="${id}"]`);
+
+// Tersimpan otomatis saat pindah dari kolom atau menekan Enter; Esc membatalkan.
+function getcontactInput(lead) {
+  const input = document.createElement("input");
+  input.type = "text";
+  input.maxLength = 200;
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  input.placeholder = "Isi nama";
+  input.setAttribute("aria-label", `Nama Getcontact: ${lead.name}`);
+  input.dataset.leadId = lead.id;
+  input.dataset.saved = lead.getcontactName;
+  input.value = drafts.get(lead.id) ?? lead.getcontactName;
+  input.classList.toggle("failed", failed.has(lead.id));
+  input.addEventListener("input", () => {
+    drafts.set(lead.id, input.value);
+    failed.delete(lead.id);
+    input.classList.remove("saved", "failed");
+  });
+  input.addEventListener("keydown", (event) => {
+    if (event.isComposing) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      drafts.delete(lead.id);
+      failed.delete(lead.id);
+      input.value = pending.get(lead.id)?.name ?? input.dataset.saved;
+      input.classList.remove("failed");
+      input.blur();
+    } else if (event.key === "Enter") {
+      input.blur();
+    }
+  });
+  input.addEventListener("blur", () => {
+    if (!rendering) saveName(lead, input);
+  });
+  return input;
+}
+
+function saveName(lead, input) {
+  const name = input.value.trim();
+  const previous = pending.get(lead.id);
+  if (name === (previous?.name ?? input.dataset.saved)) {
+    drafts.delete(lead.id);
+    failed.delete(lead.id);
+    input.classList.remove("failed");
+    return;
+  }
+  const request = { name };
+  pending.set(lead.id, request);
+  // Berurutan per lead supaya nilai lama tidak menimpa yang lebih baru.
+  request.done = Promise.resolve(previous?.done).then(async () => {
+    try {
+      const res = await api(`/api/leads/${lead.id}`, json("PATCH", { getcontactName: name }));
+      const saved = (await res.json()).getcontactName;
+      // Daftar yang diminta sebelum ini bisa masih membawa nama lama.
+      justSaved.set(lead.id, { name: saved, seq: loadSeq });
+      const current = nameInput(lead.id);
+      if (current) current.dataset.saved = saved;
+      if (pending.get(lead.id) !== request) return; // ada nilai yang lebih baru
+      message("error", "");
+      if (drafts.has(lead.id) && drafts.get(lead.id).trim() !== name) return; // masih diketik
+      drafts.delete(lead.id);
+      failed.delete(lead.id);
+      if (current) {
+        current.value = saved;
+        current.classList.remove("failed");
+        current.classList.add("saved");
+        setTimeout(() => current.classList.remove("saved"), 1500);
+      }
+    } catch (err) {
+      if (pending.get(lead.id) !== request) return;
+      // Ketikan dipertahankan; pindah dari kolom sekali lagi untuk mencoba ulang.
+      if (!drafts.has(lead.id)) drafts.set(lead.id, name);
+      failed.add(lead.id);
+      nameInput(lead.id)?.classList.add("failed");
+      message("error", `Gagal menyimpan nama Getcontact ${lead.name}: ${err.message}`);
+    } finally {
+      if (pending.get(lead.id) === request) pending.delete(lead.id);
+    }
+  });
 }
 
 function query(extra) {
@@ -207,7 +319,11 @@ async function load() {
     for (const [key, count] of Object.entries(data.phoneCounts)) {
       $(`phone-${key}`).textContent = count.toLocaleString("id-ID");
     }
-    $("rows").replaceChildren(...data.items.map(leadRow));
+    for (const lead of data.items) {
+      const recent = justSaved.get(lead.id);
+      if (recent && seq <= recent.seq) lead.getcontactName = recent.name;
+    }
+    renderRows(data.items);
     const unfiltered = view.status === "all" && view.phone === "all";
     message("empty", data.items.length ? ""
       : view.search ? "Tidak ada lead yang cocok dengan pencarian."

@@ -42,6 +42,8 @@ var migrations = []string{
 	schema,
 	// NULL berarti belum dihubungi.
 	`ALTER TABLE places ADD COLUMN IF NOT EXISTS contacted_at TIMESTAMPTZ`,
+	// Diisi manual lewat dashboard.
+	`ALTER TABLE places ADD COLUMN IF NOT EXISTS getcontact_name TEXT NOT NULL DEFAULT ''`,
 }
 
 const (
@@ -192,12 +194,12 @@ const phoneType = `CASE
 END`
 
 // columns dan scanPlace harus berurutan sama.
-const columns = `id, name, address, website, phone, maps_url, created_at, contacted_at, ` + phoneType
+const columns = `id, name, address, website, phone, maps_url, created_at, contacted_at, getcontact_name, ` + phoneType
 
 func scanPlace(row interface{ Scan(...any) error }) (scraper.Place, error) {
 	var p scraper.Place
 	err := row.Scan(&p.ID, &p.Name, &p.Address, &p.Website, &p.Phone, &p.MapsURL, &p.CreatedAt, &p.ContactedAt,
-		&p.PhoneType)
+		&p.GetcontactName, &p.PhoneType)
 	p.CreatedAt = p.CreatedAt.UTC()
 	if p.ContactedAt != nil {
 		utc := p.ContactedAt.UTC()
@@ -335,6 +337,20 @@ func (s *Store) SetContacted(id int64, contacted bool) (scraper.Place, error) {
 		WHERE id = $1
 		RETURNING `+columns,
 		id, contacted, time.Now().UTC().Truncate(time.Second)))
+	if errors.Is(err, sql.ErrNoRows) {
+		return p, ErrNotFound
+	}
+	return p, err
+}
+
+// SetGetcontactName menyimpan nama Getcontact sebuah lead; nama kosong
+// menghapusnya.
+func (s *Store) SetGetcontactName(id int64, name string) (scraper.Place, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)
+	defer cancel()
+	p, err := scanPlace(s.db.QueryRowContext(ctx,
+		`UPDATE places SET getcontact_name = $2 WHERE id = $1 RETURNING `+columns,
+		id, strings.TrimSpace(name)))
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, ErrNotFound
 	}
