@@ -5,7 +5,6 @@ chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(consol
 
 const whatsapp = "https://web.whatsapp.com";
 const launchKey = (tabId) => "whatsapp-launch:" + tabId;
-const firstIntro = "Halo kak, kenalin saya Nicholas Tantra dari DIVINE IT Consulting";
 
 function dashboard(url) {
   return url.origin === defaultServer ||
@@ -13,12 +12,19 @@ function dashboard(url) {
 }
 
 async function launchChat(lead, sender, origin) {
+  const { drafts } = await chrome.tabs.sendMessage(sender.tab.id, {
+    type: "get-dashboard-whatsapp-drafts", id: lead.id,
+  }, { frameId: 0 }) || {};
+  if (!Array.isArray(drafts) || drafts.length !== 3 || !drafts.every((draft) => typeof draft === "string" && draft.trim())) {
+    return { opened: false };
+  }
+
   const tab = await chrome.tabs.create({ windowId: sender.tab.windowId, url: "about:blank" });
   const key = launchKey(tab.id);
   try {
     const url = new URL("/send", whatsapp);
-    url.search = new URLSearchParams({ phone: lead.phone, text: firstIntro });
-    await chrome.storage.session.set({ [key]: { ...lead, origin } });
+    url.search = new URLSearchParams({ phone: lead.phone, text: drafts[0] });
+    await chrome.storage.session.set({ [key]: { ...lead, origin, drafts } });
     await chrome.tabs.update(tab.id, { url: url.href });
     return { opened: true };
   } catch (error) {
@@ -30,7 +36,7 @@ async function launchChat(lead, sender, origin) {
 async function claimLaunch(tabId, url) {
   const key = launchKey(tabId);
   const { [key]: lead } = await chrome.storage.session.get(key);
-  if (!lead || lead.phone !== url.searchParams.get("phone") || url.searchParams.get("text") !== firstIntro) return null;
+  if (!lead?.drafts || lead.phone !== url.searchParams.get("phone") || url.searchParams.get("text") !== lead.drafts[0]) return null;
   await chrome.storage.session.remove(key);
   return lead;
 }

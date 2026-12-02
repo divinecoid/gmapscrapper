@@ -34,7 +34,7 @@ a { color: var(--accent); }
 .muted { color: var(--muted); }
 .error { color: var(--danger); }
 
-input[type="text"], input:not([type]), input[type="password"], input[type="search"] {
+input[type="text"], input:not([type]), input[type="password"], input[type="search"], textarea {
   width: 100%;
   padding: 9px 10px;
   border: 1px solid var(--border);
@@ -65,6 +65,22 @@ button:disabled { opacity: .5; cursor: default; }
 header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 24px; background: var(--card); border-bottom: 1px solid var(--border); }
 .actions { display: flex; gap: 8px; }
 .content { max-width: 1400px; margin: 0 auto; padding: 20px 24px 40px; }
+.dashboard-nav { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 0; }
+.dashboard-nav button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.template-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
+.template-heading h2, .template-form h3 { margin: 0; }
+.template-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 16px; align-items: start; }
+.template-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.template-list button { width: 100%; text-align: left; overflow-wrap: anywhere; }
+.template-list button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.template-form { padding: 16px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; }
+.template-form label { display: block; margin: 12px 0 4px; font-weight: 600; }
+.template-form textarea { resize: vertical; }
+.template-form .actions { margin-top: 12px; }
+
+@media (max-width: 700px) {
+  .template-layout { grid-template-columns: minmax(0, 1fr); }
+}
 
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 .stats button { display: flex; flex-direction: column; align-items: flex-start; background: var(--card); color: var(--text); border-color: var(--border); }

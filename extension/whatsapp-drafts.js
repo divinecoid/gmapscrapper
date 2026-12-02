@@ -1,5 +1,4 @@
 (() => {
-  const firstIntro = "Halo kak, kenalin saya Nicholas Tantra dari DIVINE IT Consulting";
   const outgoing = "#main .message-out";
   const read = (element) => element.innerText.replace(/\u00a0/g, " ").trim();
   let selected;
@@ -23,28 +22,34 @@
     chrome.runtime.sendMessage({ type: "whatsapp-state-changed", state: state() }).catch(() => {});
   }
 
-  function bindChat(lead, placedText = "") {
+  function bindChat(lead, drafts, placedText = "") {
     const composer = document.querySelector(chatComposer);
     const header = document.querySelector(chatHeader);
-    selected = { lead, composer, header, title: chatTitle(header), placedText, contactedAt: lead.contactedAt };
+    selected = { lead, drafts, composer, header, title: chatTitle(header), placedText, contactedAt: lead.contactedAt };
     pending = null;
     announce();
   }
 
-  async function chooseLead(lead) {
+  async function chooseLead(lead, drafts) {
     if (opening) return { error: "Tunggu WhatsApp membuka chat sebelumnya." };
     if (!Number.isSafeInteger(lead?.id) || !/^628\d{7,12}$/.test(lead.phone) ||
         typeof lead.name !== "string" || typeof lead.origin !== "string") {
       return { error: "Nomor WhatsApp lead tidak valid." };
     }
-    if (currentChat() && selected.lead.id === lead.id && selected.lead.origin === lead.origin) return { state: state() };
+    if (!Array.isArray(drafts) || drafts.length !== 3 || !drafts.every((draft) => typeof draft === "string" && draft.trim())) {
+      return { error: "Template WhatsApp belum tersedia untuk lead ini." };
+    }
+    if (currentChat() && selected.lead.id === lead.id && selected.lead.origin === lead.origin) {
+      selected.drafts = drafts;
+      return { state: state() };
+    }
     opening = true;
     const operation = ++interaction;
     const cancelled = () => operation !== interaction;
     try {
       await openWhatsAppChat(lead.phone, cancelled);
       if (cancelled()) return { error: "Pemilihan chat dibatalkan." };
-      bindChat(lead);
+      bindChat(lead, drafts);
       return { state: state() };
     } catch (err) {
       return { error: cancelled() ? "Pemilihan chat dibatalkan." : err.message };
@@ -55,12 +60,7 @@
 
   function insertIntro(index, id) {
     if (!currentChat() || selected.lead.id !== id) return { error: "Pilih kembali kontak di WA Companion." };
-    const { composer, lead } = selected;
-    const drafts = [
-      firstIntro,
-      "kami biasa bantu bisnis buat ningkatin efisiensi operasional dan ngurangin cost lewat implementasi sistem dan AI",
-      "kalau boleh tau di " + lead.name + " sudah seberapa jauh ya implementasi sistem dan AI nya?",
-    ];
+    const { composer, drafts } = selected;
     const draft = drafts[index];
     if (typeof draft !== "string") return null;
     const current = read(composer);
@@ -151,7 +151,7 @@
     if (message.type === "get-whatsapp-state") reply(state());
     if (message.type === "insert-whatsapp-intro") reply(insertIntro(message.index, message.id));
     if (message.type === "choose-whatsapp-lead") {
-      chooseLead(message.lead).then(reply);
+      chooseLead(message.lead, message.drafts).then(reply);
       return true;
     }
     if (message.type === "retry-whatsapp-contact" && selected?.status === "error") saveContact(selected);
@@ -159,14 +159,15 @@
 
   if (location.pathname === "/send") {
     const launchInteraction = interaction;
-    chrome.runtime.sendMessage({ type: "claim-whatsapp-launch" }).then(async (lead) => {
-      if (!lead?.id) return;
+    chrome.runtime.sendMessage({ type: "claim-whatsapp-launch" }).then(async (launch) => {
+      if (!launch?.id || !launch.drafts) return;
+      const { drafts, ...lead } = launch;
       const cancelled = () => interaction !== launchInteraction || Boolean(selected);
       const ready = await waitForChatUI(() => {
         const composer = document.querySelector(chatComposer);
-        return composer && document.querySelector(chatHeader) && read(composer) === firstIntro;
+        return composer && document.querySelector(chatHeader) && read(composer) === drafts[0];
       }, cancelled, 600000);
-      if (ready && !cancelled()) bindChat(lead, firstIntro);
+      if (ready && !cancelled()) bindChat(lead, drafts, drafts[0]);
     }).catch(console.error);
   }
 })();

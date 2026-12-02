@@ -76,10 +76,12 @@ Di komputer sendiri (tanpa `API_TOKEN`), dashboard dan ekstensi bisa memakai ser
 
 1. Masuk ke ekstensi dan buka WhatsApp Web. Tab **WA Companion** aktif selama tab browser yang dipilih adalah WhatsApp Web.
 2. Cari kontak atau saring **Semua**, **Belum dihubungi**, atau **Sudah dihubungi**. Klik kontak untuk mencarinya lewat **Chat baru** di halaman WhatsApp yang sama.
-3. Klik **Intro 1**, **Intro 2**, atau **Intro 3** untuk mengisi draf. Intro 3 memakai nama perusahaan. Tekan Enter di WhatsApp untuk mengirim.
+3. Klik **Intro 1**, **Intro 2**, atau **Intro 3** untuk mengisi draf. Pilihan ketiganya berasal dari satu template yang dipilih berdasarkan lead. Tekan Enter di WhatsApp untuk mengirim.
 4. Ketika pesan pertama muncul sebagai pesan keluar, status lead otomatis disimpan dan daftar di Companion diperbarui.
 
 Pembaruan ini memerlukan backend yang sudah mendukung login ekstensi. Sesi ekstensi berlaku sampai keluar dari ekstensi, browser ditutup, server dimulai ulang, atau masa sesi server habis.
+
+Menu **Template WhatsApp** di dashboard memuat empat template awal. Klik nama template untuk mengedit, atau klik **Tambah template** untuk membuat rangkaian tiga intro baru. Gunakan `<COMPANY>` di pesan untuk menyisipkan nama perusahaan. Pilih ulang lead di WA Companion untuk mengambil versi terbaru.
 
 ## Cara pakai di komputer sendiri
 

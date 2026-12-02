@@ -19,3 +19,11 @@ document.addEventListener("click", async (event) => {
   }
   window.open(url.href, "_blank", "noopener,noreferrer");
 });
+
+chrome.runtime.onMessage.addListener((message, _sender, reply) => {
+  if (message.type !== "get-dashboard-whatsapp-drafts" || !Number.isSafeInteger(message.id) || message.id < 1) return;
+  fetch("/api/leads/" + message.id + "/whatsapp-drafts", { cache: "no-store", redirect: "error" })
+    .then((response) => response.ok ? response.json() : null)
+    .then(reply, () => reply(null));
+  return true;
+});

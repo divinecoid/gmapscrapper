@@ -12,6 +12,11 @@ const pending = new Map(); // penyimpanan yang sedang berjalan: {name, done}
 const justSaved = new Map(); // hasil simpan terakhir: {name, seq}
 const failed = new Set(); // ID yang gagal disimpan
 let rendering = false; // true selagi baris tabel diganti
+const introFields = ["template-intro-1", "template-intro-2", "template-intro-3"];
+let templateID = null;
+let templates = [];
+let templateSeq = 0;
+let templateSaving = false;
 
 async function api(path, options) {
   const res = await fetch(path, { cache: "no-store", ...options });
@@ -43,6 +48,11 @@ function showLogin(text) {
   $("app").hidden = true;
   $("login").hidden = false;
   renderRows([]); // data tidak boleh tertinggal di halaman
+  ++templateSeq;
+  templates = [];
+  closeTemplateForm();
+  message("template-error", "");
+  message("template-notice", "");
   message("login-error", text);
   $("username").focus();
 }
@@ -51,7 +61,7 @@ function showApp(local) {
   $("login").hidden = true;
   $("app").hidden = false;
   $("logout").hidden = local;
-  load();
+  showDashboardPage(false);
 }
 
 async function start() {
@@ -396,10 +406,102 @@ async function importFiles(files) {
   await load();
 }
 
+// ---------- Template WhatsApp ----------
+
+function showDashboardPage(showTemplates) {
+  $("leads-view").hidden = showTemplates;
+  $("templates-view").hidden = !showTemplates;
+  $("leads-menu").setAttribute("aria-pressed", String(!showTemplates));
+  $("templates-menu").setAttribute("aria-pressed", String(showTemplates));
+  $("import").hidden = showTemplates;
+  if (showTemplates) loadTemplates();
+  else load();
+}
+
+function renderTemplates() {
+  $("template-list").replaceChildren(...templates.map((template) => {
+    const row = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "secondary";
+    button.textContent = template.name;
+    button.setAttribute("aria-label", "Edit " + template.name);
+    button.setAttribute("aria-pressed", String(template.id === templateID));
+    button.addEventListener("click", () => openTemplateForm(template));
+    row.append(button);
+    return row;
+  }));
+}
+
+async function loadTemplates() {
+  const seq = ++templateSeq;
+  message("template-error", "");
+  try {
+    const data = await (await api("/api/whatsapp-templates")).json();
+    if (seq !== templateSeq) return;
+    templates = data.templates;
+    renderTemplates();
+  } catch (err) {
+    if (seq === templateSeq) message("template-error", err.message);
+  }
+}
+
+function openTemplateForm(template) {
+  if (templateSaving) return;
+  templateID = template?.id ?? null;
+  $("template-form-title").textContent = template ? "Edit template" : "Tambah template";
+  $("template-name").value = template?.name || "";
+  introFields.forEach((id, i) => { $(id).value = template?.intros[i] || ""; });
+  $("template-form").hidden = false;
+  message("template-error", "");
+  message("template-notice", "");
+  renderTemplates();
+  $("template-name").focus();
+}
+
+function closeTemplateForm() {
+  templateID = null;
+  $("template-form").reset();
+  $("template-form").hidden = true;
+  renderTemplates();
+}
+
+async function saveTemplate(event) {
+  event.preventDefault();
+  if (templateSaving) return;
+  templateSaving = true;
+  $("template-save").disabled = $("template-cancel").disabled = true;
+  message("template-error", "");
+  message("template-notice", "");
+  const editing = templateID !== null;
+  const path = "/api/whatsapp-templates" + (editing ? "/" + templateID : "");
+  const body = {
+    name: $("template-name").value,
+    intros: introFields.map((id) => $(id).value),
+  };
+  try {
+    await api(path, json(editing ? "PATCH" : "POST", body));
+    if ($("app").hidden) return;
+    closeTemplateForm();
+    message("template-notice", "Template disimpan.");
+    await loadTemplates();
+  } catch (err) {
+    if (!$("app").hidden) message("template-error", err.message);
+  } finally {
+    templateSaving = false;
+    $("template-save").disabled = $("template-cancel").disabled = false;
+  }
+}
+
 // ---------- Aksi ----------
 
 $("login-form").addEventListener("submit", login);
 $("logout").addEventListener("click", logout);
+$("leads-menu").addEventListener("click", () => showDashboardPage(false));
+$("templates-menu").addEventListener("click", () => showDashboardPage(true));
+$("template-new").addEventListener("click", () => openTemplateForm());
+$("template-form").addEventListener("submit", saveTemplate);
+$("template-cancel").addEventListener("click", closeTemplateForm);
 $("refresh").addEventListener("click", load);
 // Dua kelompok tombol saringan: status kontak dan jenis nomor.
 for (const key of ["status", "phone"]) {
@@ -435,7 +537,7 @@ $("import-file").addEventListener("change", async (event) => {
 });
 // Data bisa berubah oleh scraping atau pengguna lain selagi tab tidak dilihat.
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && !$("app").hidden) load();
+  if (!document.hidden && !$("app").hidden && !$("leads-view").hidden) load();
 });
 
 start();

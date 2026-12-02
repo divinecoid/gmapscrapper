@@ -90,10 +90,19 @@ export function setupCompanion({ api, origin }) {
     loadingChat = true;
     $("whatsapp-feedback").textContent = "Membuka chat " + lead.name + "…";
     renderChat(chat);
-    const response = await chrome.tabs.sendMessage(id, { type: "choose-whatsapp-lead", lead })
-      .catch(() => null);
-    if (tabId !== id) return;
-    loadingChat = false;
+    let response;
+    try {
+      const data = await (await api("/api/leads/" + lead.id + "/whatsapp-drafts")).json();
+      if (tabId !== id || !accessible || lead.origin !== origin()) return;
+      response = await chrome.tabs.sendMessage(id, { type: "choose-whatsapp-lead", lead, drafts: data.drafts });
+    } catch (error) {
+      response = { error: error.status === 404
+        ? "Template lead belum tersedia di server."
+        : error.message };
+    } finally {
+      if (tabId === id) loadingChat = false;
+    }
+    if (tabId !== id || !accessible) return;
     $("whatsapp-feedback").textContent = response?.state?.ready
       ? "Pilih intro, lalu tekan Enter di kolom WhatsApp."
       : response?.error || "Muat ulang WhatsApp Web dan coba lagi.";

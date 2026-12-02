@@ -33,7 +33,12 @@
       </div>
     </header>
 
-    <main class="content">
+    <nav class="content dashboard-nav" aria-label="Menu dashboard">
+      <button type="button" id="leads-menu" class="secondary" aria-controls="leads-view" aria-pressed="true">Daftar lead</button>
+      <button type="button" id="templates-menu" class="secondary" aria-controls="templates-view" aria-pressed="false">Template WhatsApp</button>
+    </nav>
+
+    <main id="leads-view" class="content">
       <nav class="stats" aria-label="Saring status">
         <button type="button" data-status="all" aria-pressed="true"><span>Semua</span><strong id="count-all">-</strong></button>
         <button type="button" data-status="new" aria-pressed="false"><span>Belum dihubungi</span><strong id="count-new">-</strong></button>
@@ -80,6 +85,34 @@
         <span id="page-info" class="muted"></span>
         <button type="button" id="next" class="secondary">Berikutnya</button>
       </nav>
+    </main>
+
+    <main id="templates-view" class="content" hidden>
+      <div class="template-heading">
+        <h2>Template WhatsApp</h2>
+        <button type="button" id="template-new">Tambah template</button>
+      </div>
+      <p id="template-notice" class="notice" role="status" hidden></p>
+      <p id="template-error" class="error" role="alert" hidden></p>
+      <div class="template-layout">
+        <ul id="template-list" class="template-list" aria-label="Template tersimpan"></ul>
+        <form id="template-form" class="template-form" hidden>
+          <h3 id="template-form-title">Tambah template</h3>
+          <p class="muted">Tulis <code>&lt;COMPANY&gt;</code> di pesan untuk menyisipkan nama perusahaan.</p>
+          <label for="template-name">Nama template</label>
+          <input id="template-name" maxlength="120" required>
+          <label for="template-intro-1">Intro 1</label>
+          <textarea id="template-intro-1" rows="3" maxlength="1024" required></textarea>
+          <label for="template-intro-2">Intro 2</label>
+          <textarea id="template-intro-2" rows="3" maxlength="1024" required></textarea>
+          <label for="template-intro-3">Intro 3</label>
+          <textarea id="template-intro-3" rows="3" maxlength="1024" required></textarea>
+          <div class="actions">
+            <button type="submit" id="template-save">Simpan</button>
+            <button type="button" id="template-cancel" class="secondary">Batal</button>
+          </div>
+        </form>
+      </div>
     </main>
   </div>
 </body>

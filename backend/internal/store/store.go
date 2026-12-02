@@ -44,6 +44,8 @@ var migrations = []string{
 	`ALTER TABLE places ADD COLUMN IF NOT EXISTS contacted_at TIMESTAMPTZ`,
 	// Diisi manual lewat dashboard.
 	`ALTER TABLE places ADD COLUMN IF NOT EXISTS getcontact_name TEXT NOT NULL DEFAULT ''`,
+	whatsappTemplateSchema,
+	seedWhatsAppTemplates,
 }
 
 const (

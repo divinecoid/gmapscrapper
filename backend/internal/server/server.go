@@ -231,6 +231,7 @@ func New(m *Manager, cfg Config) http.Handler {
 	})
 
 	registerLeads(mux, m.store)
+	registerWhatsAppTemplates(mux, m.store)
 	login := newAuth(cfg.AdminUser, cfg.AdminPassword)
 	login.register(mux, cfg.Token == "")
 	// Halaman dashboard. Isinya publik; datanya hanya lewat API di atas.
