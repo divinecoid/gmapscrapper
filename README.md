@@ -3,7 +3,7 @@
 Mengumpulkan **nama bisnis, alamat, website, dan nomor telepon** dari Google Maps.
 
 - `backend/`: server Go. Menjalankan Chrome (headless) lewat [chromedp](https://github.com/chromedp/chromedp) untuk scraping, menyimpan hasilnya ke PostgreSQL, lalu menyediakan API dan export CSV/Excel. Bisa dijalankan di komputer sendiri atau di server.
-- `extension/`: extension Chrome/Edge (side panel) untuk menjalankan scraping. Tidak perlu build.
+- `extension/`: ekstensi **DIVINE Leads Generator** untuk Chrome/Edge, dengan tab **Scraper** dan **WA Companion**. Tidak perlu build.
 - Dashboard web (dibuka di alamat server) untuk melihat lead dan menandai yang sudah dihubungi. Halamannya ada di `backend/internal/web/static/`.
 
 ## Kebutuhan
@@ -35,7 +35,7 @@ Mengumpulkan **nama bisnis, alamat, website, dan nomor telepon** dari Google Map
 
      [Skrip itu](deploy/setup-nginx.sh) hanya menambah satu file konfigurasi, dan membatalkannya kalau gagal.
    - **Traefik bawaan Dokploy**: tab **Domains**, service `app`, port `8787`, HTTPS dengan Let's Encrypt, lalu deploy ulang.
-6. Di extension, buka **Pengaturan server**, isi `https://leads.divine.co.id` dan token tadi.
+6. Di ekstensi, cek alamat di **Pengaturan server**, lalu masuk memakai `ADMIN_USERNAME` dan `ADMIN_PASSWORD` yang sama dengan dashboard.
 7. Untuk memindahkan data lama, klik **Import CSV ke database** dan pilih file CSV-nya.
 
 Hal yang perlu diperhatikan:
@@ -55,7 +55,7 @@ Buka alamat server di browser (`https://leads.divine.co.id`), lalu masuk dengan 
 - Kolom **Nama Getcontact** diisi manual: ketik langsung di tabel, tersimpan saat menekan Enter atau pindah dari kolom (Esc membatalkan).
 - Centang **Dihubungi** untuk menandai lead yang sudah dikontak; waktunya ikut dicatat. Hilangkan centang untuk membatalkan.
 - Saring **Semua**, **Belum dihubungi**, atau **Sudah dihubungi**.
-- Tombol **Chat WhatsApp** pada nomor HP membuka `wa.me` di tab baru. Pesan tidak terkirim otomatis dan status **Dihubungi** tetap dicentang manual. Nomor HP belum tentu terdaftar di WhatsApp.
+- Dengan ekstensi aktif, tombol **Chat WhatsApp** membuka chat di WhatsApp Web. Tanpa ekstensi, tombol membuka tautan `wa.me`.
 - Saring jenis nomor, bisa digabung dengan saringan status:
 
   | Pilihan | Nomor |
@@ -70,7 +70,16 @@ Buka alamat server di browser (`https://leads.divine.co.id`), lalu masuk dengan 
 
 Satu akun dipakai bersama; tidak dicatat siapa yang menandai. Sesi login berlaku 7 hari dan berakhir saat server dijalankan ulang (misalnya setelah deploy). Lima kali gagal login dari satu IP memblokir IP itu selama 15 menit. Ganti password dengan mengubah `ADMIN_PASSWORD` lalu deploy ulang.
 
-Di komputer sendiri (tanpa `API_TOKEN`), dashboard di `http://127.0.0.1:8787` terbuka tanpa login.
+Di komputer sendiri (tanpa `API_TOKEN`), dashboard dan ekstensi bisa memakai server `http://127.0.0.1:8787` tanpa login.
+
+## WA Companion
+
+1. Masuk ke ekstensi dan buka WhatsApp Web. Tab **WA Companion** aktif selama tab browser yang dipilih adalah WhatsApp Web.
+2. Cari kontak atau saring **Semua**, **Belum dihubungi**, atau **Sudah dihubungi**. Klik kontak untuk mencarinya lewat **Chat baru** di halaman WhatsApp yang sama.
+3. Klik **Intro 1**, **Intro 2**, atau **Intro 3** untuk mengisi draf. Intro 3 memakai nama perusahaan. Tekan Enter di WhatsApp untuk mengirim.
+4. Ketika pesan pertama muncul sebagai pesan keluar, status lead otomatis disimpan dan daftar di Companion diperbarui.
+
+Pembaruan ini memerlukan backend yang sudah mendukung login ekstensi. Sesi ekstensi berlaku sampai keluar dari ekstensi, browser ditutup, server dimulai ulang, atau masa sesi server habis.
 
 ## Cara pakai di komputer sendiri
 
@@ -99,7 +108,9 @@ Opsi:
 1. Buka `chrome://extensions` (Edge: `edge://extensions`).
 2. Aktifkan **Developer mode**.
 3. Klik **Load unpacked**, pilih folder `extension`.
-4. Klik ikon **GMaps Scraper** di toolbar. Side panel akan terbuka.
+4. Klik ikon **DIVINE Leads Generator** di toolbar. Side panel akan terbuka.
+
+Kalau ekstensi sudah terpasang, klik **Reload** di halaman ekstensi dan muat ulang tab dashboard dan WhatsApp Web yang masih terbuka.
 
 ### 3. Scrape
 
@@ -176,7 +187,7 @@ Untuk Excel, pakai **Download Excel**: nomor telepon disimpan sebagai teks. Di C
 | Gejala | Solusi |
 |---|---|
 | "Server mati" di extension | Pastikan server (`go run .` atau container) jalan dan alamatnya benar. |
-| "Token salah" di extension | Samakan token di Pengaturan server dengan `API_TOKEN` di server. |
+| "Perlu login" di ekstensi | Masuk dengan akun dashboard. Deploy backend terbaru jika endpoint login ekstensi belum tersedia. |
 | "Login belum dikonfigurasi" di dashboard | Isi `ADMIN_PASSWORD` (min. 10 karakter) di environment server, lalu deploy ulang. |
 | "gagal terhubung ke PostgreSQL" | Pastikan service PostgreSQL jalan dan isi `backend/.env` benar. |
 | Lupa password PostgreSQL | Jalankan `tools/reset-postgres-password.ps1` di PowerShell "Run as administrator". Aplikasi lain yang memakai user yang sama harus ikut diperbarui password-nya. |

@@ -291,6 +291,7 @@ func sameOrigin(r *http.Request) bool {
 // publicAPI boleh diakses tanpa token maupun login.
 var publicAPI = map[string]bool{
 	"/api/health": true, "/api/auth/me": true, "/api/auth/login": true, "/api/auth/logout": true,
+	"/api/auth/extension/login": true, "/api/auth/extension/logout": true,
 }
 
 // guard membatasi akses ke dashboard, extension, dan tool seperti curl. Tanpa
@@ -311,7 +312,7 @@ func guard(token string, login *auth, next http.Handler) http.Handler {
 			}
 			h := w.Header()
 			h.Set("Access-Control-Allow-Origin", origin)
-			h.Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+			h.Set("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS")
 			h.Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 			h.Set("Access-Control-Allow-Private-Network", "true")
 			h.Set("Vary", "Origin")
@@ -326,7 +327,7 @@ func guard(token string, login *auth, next http.Handler) http.Handler {
 		}
 		// Dibandingkan lewat hash dengan waktu konstan.
 		got := sha256.Sum256([]byte(r.Header.Get("Authorization")))
-		if subtle.ConstantTimeCompare(got[:], want[:]) == 1 {
+		if subtle.ConstantTimeCompare(got[:], want[:]) == 1 || login.validSession(extensionSession(r), true) {
 			next.ServeHTTP(w, r)
 			return
 		}

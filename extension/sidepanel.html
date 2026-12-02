@@ -3,17 +3,37 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>GMaps Scraper</title>
+  <title>DIVINE Leads Generator</title>
   <link rel="stylesheet" href="sidepanel.css">
 </head>
 <body>
   <header>
-    <h1>GMaps Scraper</h1>
-    <span id="server-status" class="badge">Mengecek...</span>
+    <h1>DIVINE Leads Generator</h1>
+    <span id="server-status" class="badge">Mengecek…</span>
   </header>
 
-  <div id="offline" class="notice" role="status" hidden></div>
+  <details id="server-settings">
+    <summary>Pengaturan server</summary>
+    <label for="server-url">Alamat server</label>
+    <input id="server-url" type="url" value="https://leads.divine.co.id" required>
+  </details>
+  <form id="login" hidden>
+    <label for="username">Username</label>
+    <input id="username" type="text" autocomplete="username" required>
+    <label for="password">Password</label>
+    <input id="password" type="password" autocomplete="current-password" required>
+    <button type="submit" class="login-submit">Masuk</button>
+    <p id="login-error" class="error" role="alert" hidden></p>
+  </form>
+  <button type="button" id="logout" class="link" hidden>Keluar</button>
 
+  <div id="offline" class="notice" role="status" hidden></div>
+  <nav class="panel-tabs" aria-label="Fitur ekstensi">
+    <button type="button" id="scraper-tab" class="secondary" aria-controls="scraper" aria-pressed="true">Scraper</button>
+    <button type="button" id="whatsapp-tab" class="secondary" aria-controls="whatsapp" aria-pressed="false" disabled>WA Companion</button>
+  </nav>
+
+  <div id="scraper" hidden>
   <form id="form">
     <label for="queries">Kata kunci (satu per baris, maks. 50)</label>
     <textarea id="queries" rows="4" placeholder="pabrik plastik batuceper&#10;pabrik plastik cikupa" required></textarea>
@@ -40,14 +60,6 @@
       Tampilkan jendela browser
     </label>
 
-    <details id="server-settings">
-      <summary>Pengaturan server</summary>
-      <label for="server-url">Alamat server</label>
-      <input id="server-url" type="url" value="http://127.0.0.1:8787" required>
-      <label for="token">Token API (kosongkan untuk server lokal)</label>
-      <input id="token" type="password" autocomplete="off">
-    </details>
-
     <div class="row">
       <button type="submit" id="start" disabled>Mulai scrape</button>
       <button type="button" id="stop" class="danger" disabled>Stop</button>
@@ -69,6 +81,36 @@
     <input id="import-file" type="file" accept=".csv,text/csv" multiple hidden>
     <p id="import-result" class="muted" role="status" hidden></p>
   </section>
+  </div>
+
+  <div id="whatsapp" hidden>
+    <section id="whatsapp-chat" aria-label="Chat terpilih" hidden>
+      <strong id="whatsapp-company"></strong>
+      <p id="whatsapp-phone" class="muted"></p>
+      <div class="row" id="whatsapp-intros">
+        <button type="button" class="secondary">Intro 1</button>
+        <button type="button" class="secondary">Intro 2</button>
+        <button type="button" class="secondary">Intro 3</button>
+      </div>
+      <p id="whatsapp-contact" role="status" hidden></p>
+      <button type="button" id="whatsapp-retry" class="secondary" hidden>Coba simpan lagi</button>
+    </section>
+    <p id="whatsapp-feedback" class="muted" role="status"></p>
+    <label for="whatsapp-search">Cari kontak</label>
+    <input id="whatsapp-search" type="search" placeholder="Nama perusahaan">
+    <label for="whatsapp-filter">Status</label>
+    <select id="whatsapp-filter">
+      <option value="all">Semua kontak</option>
+      <option value="new">Belum dihubungi</option>
+      <option value="contacted">Sudah dihubungi</option>
+    </select>
+    <p id="whatsapp-list-status" class="muted" role="status"></p>
+    <ul id="whatsapp-leads"></ul>
+    <div class="row" id="whatsapp-pages" hidden>
+      <button type="button" id="whatsapp-prev" class="secondary">Sebelumnya</button>
+      <button type="button" id="whatsapp-next" class="secondary">Berikutnya</button>
+    </div>
+  </div>
 
   <section id="job" hidden>
     <p id="message" aria-live="polite"></p>

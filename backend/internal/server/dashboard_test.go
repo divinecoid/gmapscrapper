@@ -132,6 +132,62 @@ func TestLoginFlow(t *testing.T) {
 	}
 }
 
+func TestExtensionSession(t *testing.T) {
+	a := newAuth("admin", testPassword)
+	now := time.Now()
+	a.now = func() time.Time { return now }
+	mux := http.NewServeMux()
+	a.register(mux, false)
+	mux.HandleFunc("PATCH /api/leads/1", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	b := &browser{h: guard(testToken, a, mux), ip: "203.0.113.7"}
+	const origin = "chrome-extension://test"
+	me := b.do("GET", "/api/auth/me", "", "Origin", origin)
+	var capabilities struct{ ExtensionLogin bool }
+	if err := json.Unmarshal(me.Body.Bytes(), &capabilities); err != nil || me.Code != http.StatusOK || !capabilities.ExtensionLogin {
+		t.Fatalf("fitur login ekstensi: status %d, err %v, body %s", me.Code, err, me.Body)
+	}
+	login := func() string {
+		t.Helper()
+		w := b.do("POST", "/api/auth/extension/login", `{"username":"admin","password":"`+testPassword+`"}`, "Origin", origin)
+		var session struct{ Session string }
+		if err := json.Unmarshal(w.Body.Bytes(), &session); err != nil || w.Code != http.StatusOK || len(session.Session) != 64 || b.cookie != nil {
+			t.Fatalf("login ekstensi: status %d, err %v, cookie %v", w.Code, err, b.cookie != nil)
+		}
+		return session.Session
+	}
+	update := func(token string) int {
+		return b.do("PATCH", "/api/leads/1", `{"contacted":true}`, "Origin", origin, "Authorization", "Session "+token).Code
+	}
+	if got := b.do("POST", "/api/auth/extension/login", `{"username":"admin","password":"salah"}`, "Origin", origin).Code; got != 401 {
+		t.Fatalf("password salah: status %d", got)
+	}
+	token := login()
+	if got := update(token); got != 204 {
+		t.Fatalf("sesi ekstensi: status %d", got)
+	}
+	if got := b.do("PATCH", "/api/leads/1", `{"contacted":true}`, "Origin", origin, "Authorization", token).Code; got != 401 {
+		t.Fatalf("sesi tanpa skema: status %d", got)
+	}
+	b.cookie = &http.Cookie{Name: sessionCookie, Value: token}
+	if got := b.do("PATCH", "/api/leads/1", `{"contacted":true}`).Code; got != 401 {
+		t.Fatalf("sesi ekstensi dipakai sebagai cookie: status %d", got)
+	}
+	b.cookie = nil
+	if got := b.do("POST", "/api/auth/extension/logout", "", "Origin", origin, "Authorization", "Session "+token).Code; got != 200 {
+		t.Fatalf("logout: status %d", got)
+	}
+	if got := update(token); got != 401 {
+		t.Fatalf("sesi lama setelah logout: status %d", got)
+	}
+	token = login()
+	now = now.Add(sessionTTL + time.Second)
+	if got := update(token); got != 401 {
+		t.Fatalf("sesi kedaluwarsa: status %d", got)
+	}
+}
+
 func TestMarkContacted(t *testing.T) {
 	b, _ := dashboard(t, testPassword)
 	b.login("admin", testPassword)

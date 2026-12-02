@@ -37,6 +37,21 @@ body {
 header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 h1 { font-size: 16px; margin: 0; }
 
+.panel-tabs { display: flex; gap: 6px; margin: 12px 0; }
+.panel-tabs button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--card); }
+.login-submit, #logout { margin-top: 10px; }
+#whatsapp-chat { margin-top: 0; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); }
+#whatsapp-feedback { margin-top: 8px; }
+#whatsapp-contact { margin: 8px 0 0; }
+#whatsapp-contact.saved { color: var(--ok); }
+#whatsapp-retry { margin-top: 8px; }
+#whatsapp-leads { display: grid; gap: 6px; padding: 0; list-style: none; }
+.contact-item { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; text-align: left; }
+.contact-item strong { flex: 0 0 100%; overflow-wrap: anywhere; }
+.contact-item span { color: var(--muted); }
+.contact-item span.online { color: var(--ok); }
+.contact-item[aria-pressed="true"] { border-color: var(--accent); background: var(--card); }
+
 .badge { font-size: 11px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 99px; color: var(--muted); }
 .badge.online { color: var(--ok); border-color: var(--ok); }
 .badge.offline { color: var(--danger); border-color: var(--danger); }
@@ -47,7 +62,7 @@ label { display: block; margin: 10px 0 4px; font-weight: 600; }
 label.check { display: flex; align-items: center; gap: 6px; font-weight: 400; }
 
 textarea { resize: vertical; }
-textarea, input[type="number"], input[type="url"], input[type="password"] {
+textarea, select, input[type="number"], input[type="url"], input[type="text"], input[type="search"], input[type="password"] {
   width: 100%;
   padding: 7px 8px;
   border: 1px solid var(--border);

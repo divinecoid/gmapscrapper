@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -81,7 +82,14 @@ func (a *auth) matches(user, password string) bool {
 	return equal(user, a.user)&equal(password, a.password) == 1
 }
 
-func (a *auth) createSession(ip string) (string, error) {
+func sessionKey(token string, extension bool) [32]byte {
+	if extension {
+		token = "extension:" + token
+	}
+	return sha256.Sum256([]byte(token))
+}
+
+func (a *auth) createSession(ip string, extension bool) (string, error) {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
 		return "", err
@@ -96,7 +104,7 @@ func (a *auth) createSession(ip string) (string, error) {
 			delete(a.sessions, key)
 		}
 	}
-	a.sessions[sha256.Sum256([]byte(token))] = a.now().Add(sessionTTL)
+	a.sessions[sessionKey(token, extension)] = a.now().Add(sessionTTL)
 	return token, nil
 }
 
@@ -106,10 +114,31 @@ func (a *auth) loggedIn(r *http.Request) bool {
 	if err != nil {
 		return false
 	}
+	return a.validSession(cookie.Value, false)
+}
+
+func (a *auth) validSession(token string, extension bool) bool {
+	if token == "" {
+		return false
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	expires, ok := a.sessions[sha256.Sum256([]byte(cookie.Value))]
+	expires, ok := a.sessions[sessionKey(token, extension)]
 	return ok && a.now().Before(expires)
+}
+
+func extensionSession(r *http.Request) string {
+	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Session ")
+	if !ok || len(token) != 64 {
+		return ""
+	}
+	return token
+}
+
+func (a *auth) revoke(token string, extension bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	delete(a.sessions, sessionKey(token, extension))
 }
 
 func (a *auth) setCookie(w http.ResponseWriter, r *http.Request, value string, maxAge int) {
@@ -142,13 +171,30 @@ func clientIP(r *http.Request) string {
 func (a *auth) register(mux *http.ServeMux, local bool) {
 	mux.HandleFunc("GET /api/auth/me", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]bool{
-			"authenticated": local || a.loggedIn(r),
-			"loginEnabled":  a.enabled(),
-			"local":         local,
+			"authenticated":  local || a.loggedIn(r) || a.validSession(extensionSession(r), true),
+			"extensionLogin": true,
+			"loginEnabled":   a.enabled(),
+			"local":          local,
 		})
 	})
 
-	mux.HandleFunc("POST /api/auth/login", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /api/auth/login", a.loginHandler(false))
+	mux.HandleFunc("POST /api/auth/extension/login", a.loginHandler(true))
+	mux.HandleFunc("POST /api/auth/extension/logout", func(w http.ResponseWriter, r *http.Request) {
+		a.revoke(extensionSession(r), true)
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+	mux.HandleFunc("POST /api/auth/logout", func(w http.ResponseWriter, r *http.Request) {
+		if cookie, err := r.Cookie(sessionCookie); err == nil {
+			a.revoke(cookie.Value, false)
+		}
+		a.setCookie(w, r, "", -1)
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+}
+
+func (a *auth) loginHandler(extension bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
 		if ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); ct != "application/json" {
 			writeError(w, http.StatusUnsupportedMediaType, "Content-Type harus application/json")
 			return
@@ -173,24 +219,18 @@ func (a *auth) register(mux *http.ServeMux, local bool) {
 			writeError(w, http.StatusUnauthorized, "Username atau password salah.")
 			return
 		}
-		token, err := a.createSession(ip)
+		token, err := a.createSession(ip, extension)
 		if err != nil {
 			log.Printf("gagal membuat sesi: %v", err)
 			writeError(w, http.StatusInternalServerError, "gagal membuat sesi")
 			return
 		}
 		log.Printf("login berhasil dari %s", ip)
+		if extension {
+			writeJSON(w, http.StatusOK, map[string]string{"session": token})
+			return
+		}
 		a.setCookie(w, r, token, int(sessionTTL.Seconds()))
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
-	})
-
-	mux.HandleFunc("POST /api/auth/logout", func(w http.ResponseWriter, r *http.Request) {
-		if cookie, err := r.Cookie(sessionCookie); err == nil {
-			a.mu.Lock()
-			delete(a.sessions, sha256.Sum256([]byte(cookie.Value)))
-			a.mu.Unlock()
-		}
-		a.setCookie(w, r, "", -1)
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
-	})
+	}
 }

@@ -168,6 +168,7 @@ function leadRow(lead) {
     if (lead.phoneType === "mobile") {
       const chat = document.createElement("a");
       chat.className = "wa";
+      chat.dataset.leadId = lead.id;
       chat.textContent = "Chat WhatsApp";
       chat.href = whatsappURL(lead.phone);
       chat.target = "_blank";

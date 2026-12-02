@@ -1,8 +1,10 @@
 import { parseMapsUrl } from "./maps-url.js";
 import { serverOrigin } from "./server-url.js";
+import { login, logout, request } from "./session-api.js";
+import { setupCompanion } from "./sidepanel-whatsapp.js";
 
 const $ = (id) => document.getElementById(id);
-const SETTING_FIELDS = ["queries", "max", "concurrency", "server-url", "token"];
+const SETTING_FIELDS = ["queries", "max", "concurrency", "server-url"];
 
 let area = null; // area peta yang dipakai untuk pencarian, atau null
 let online = false;
@@ -10,25 +12,11 @@ let running = false;
 let shownJobId = "";
 let refreshTimer = 0;
 let refreshSeq = 0;
+let signingIn = false;
+const origin = () => serverOrigin($("server-url").value);
 
-async function api(path, options = {}) {
-  const headers = { ...options.headers };
-  const token = $("token").value.trim();
-  if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(serverOrigin($("server-url").value) + path, {
-    ...options,
-    headers,
-    cache: "no-store",
-    redirect: "error", // token tidak boleh ikut ke alamat lain
-  });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    const err = new Error(body.error || `Server membalas ${res.status}`);
-    err.status = res.status;
-    throw err;
-  }
-  return res;
-}
+const api = (path, options) => request(origin(), path, options);
+const companion = setupCompanion({ api, origin });
 
 function showError(message) {
   $("error").textContent = message || "";
@@ -48,6 +36,10 @@ async function loadSettings() {
   }
   $("show-browser").checked = Boolean(settings.showBrowser);
   setArea(settings.area || null);
+  if ("token" in settings) {
+    delete settings.token;
+    await chrome.storage.local.set({ settings });
+  }
 }
 
 function saveSettings() {
@@ -203,6 +195,8 @@ function setStatus(label, problem = "") {
 }
 
 async function loadState() {
+  const account = await (await api("/api/auth/me")).json();
+  if (!account.authenticated) return { account };
   const health = await (await api("/api/health")).json();
   const database = await (await api("/api/places")).json();
   // 404 berarti belum ada job.
@@ -212,7 +206,15 @@ async function loadState() {
       if (err.status === 404) return null;
       throw err;
     });
-  return { health, database, job };
+  return { account, health, database, job };
+}
+
+function showAccount(account) {
+  const signedIn = Boolean(account?.authenticated);
+  $("login").hidden = signedIn || !account?.extensionLogin || account.loginEnabled === false;
+  $("logout").hidden = !signedIn || account.local;
+  if (!signedIn) renderJob(null);
+  companion.setAccess(signedIn);
 }
 
 // Satu loop polling: cepat saat job berjalan, santai saat diam.
@@ -230,18 +232,30 @@ async function refresh() {
   // server baru saja diganti).
   if (seq !== refreshSeq) return;
 
-  if (!failure) {
+  if (state?.account.authenticated) {
+    showAccount(state.account);
     $("show-browser-row").hidden = !state.health.showBrowser;
     renderDatabase(state.database);
     setStatus("Server aktif");
     renderJob(state.job);
-  } else if (failure.status === 401) {
-    setStatus("Token salah", "Isi token API yang benar di Pengaturan server.");
+  } else if (state?.account || failure?.status === 401) {
+    const account = state?.account || { authenticated: false, extensionLogin: true };
+    showAccount(account);
+    if (!account.extensionLogin) {
+      setStatus("Backend versi lama", "Perbarui backend agar server mendukung login ekstensi.");
+    } else {
+      setStatus("Perlu login", account.loginEnabled === false
+        ? "Login belum dikonfigurasi di server."
+        : "Masuk dengan akun dashboard lead.");
+    }
   } else if (failure.status) {
+    showAccount(null);
     setStatus("Server bermasalah", failure.message);
   } else if (failure instanceof TypeError) {
+    showAccount(null);
     setStatus("Server mati", `Server tidak bisa dihubungi: ${$("server-url").value}`);
   } else {
+    showAccount(null);
     setStatus("Cek alamat", failure.message);
   }
   refreshTimer = setTimeout(refresh, running && online ? 1500 : 4000);
@@ -344,12 +358,43 @@ $("area-clear").addEventListener("click", () => {
   setArea(null);
   saveSettings();
 });
-for (const id of ["server-url", "token"]) {
-  $(id).addEventListener("change", () => {
-    showError("");
-    refresh();
-  });
-}
+$("server-url").addEventListener("change", async () => {
+  refreshSeq += 1;
+  showError("");
+  showAccount(null);
+  await saveSettings();
+  await refresh();
+});
+$("login").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (signingIn) return;
+  signingIn = true;
+  const button = event.submitter || $("login").querySelector("button");
+  button.disabled = true;
+  $("login-error").hidden = true;
+  try {
+    await login(origin(), $("username").value.trim(), $("password").value);
+    await refresh();
+  } catch (error) {
+    $("login-error").textContent = error.status === 404 ? "Backend perlu diperbarui untuk login ekstensi." : error.message;
+    $("login-error").hidden = false;
+  } finally {
+    $("password").value = "";
+    button.disabled = false;
+    signingIn = false;
+  }
+});
+$("logout").addEventListener("click", async () => {
+  $("logout").disabled = true;
+  try {
+    await logout(origin());
+  } catch (error) {
+    console.error(error);
+  } finally {
+    $("logout").disabled = false;
+    await refresh();
+  }
+});
 for (const format of ["csv", "xlsx"]) {
   $(`export-${format}`).addEventListener("click", () =>
     download("/api/jobs/current/export", `gmaps-${shownJobId.replace(".", "-")}`, format));
