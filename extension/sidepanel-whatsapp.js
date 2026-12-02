@@ -10,8 +10,11 @@ export function setupCompanion({ api, origin }) {
   const leadTypeButtons = Array.from($("whatsapp-lead-types").querySelectorAll("button"));
   const getcontactInput = $("whatsapp-getcontact-name");
   const getcontactEdits = new Map();
+  const contactCards = new Map();
+  const pendingFields = new Set();
   let accessible = false;
   let leadTypesAvailable = false;
+  let leadTypeFilterAvailable = false;
   let showCompanion = false;
   let tabId;
   let chat;
@@ -24,7 +27,16 @@ export function setupCompanion({ api, origin }) {
   let searchTimer;
 
   const leadKey = (lead) => lead.origin + "/" + lead.id;
+  const fieldKey = (lead, field) => leadKey(lead) + "/" + field;
   const listedLead = (lead) => lead && contacts.find((item) => item.id === lead.id && item.origin === lead.origin);
+  const patchLead = async (lead, change) => {
+    const response = await api("/api/leads/" + lead.id, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(change),
+    });
+    return response.json();
+  };
 
   function renderPanels() {
     $("scraper-tab").setAttribute("aria-pressed", String(!showCompanion));
@@ -43,6 +55,7 @@ export function setupCompanion({ api, origin }) {
 
   function canSetLeadType(leadType) {
     return leadTypesAvailable && tabId !== undefined && !loadingChat && !savingLeadType &&
+      chat?.lead && !pendingFields.has(fieldKey(chat.lead, "leadType")) &&
       (chat?.ready || (chat?.flagOnly && leadType === "INVALID"));
   }
 
@@ -62,20 +75,29 @@ export function setupCompanion({ api, origin }) {
     return listedLead(chat.lead) || chat.lead;
   }
 
-  function renderGetcontact() {
-    const lead = getcontactLead();
+  function renderGetcontactField(lead, input, status) {
     const edit = lead && getcontactEdits.get(leadKey(lead));
     const value = edit?.value ?? lead?.getcontactName ?? "";
-    $("whatsapp-getcontact").hidden = !lead;
-    getcontactInput.disabled = !lead || loadingChat;
-    if (value !== getcontactInput.value) getcontactInput.value = value;
-    getcontactInput.classList.toggle("saved", edit
+    if (value !== input.value) input.value = value;
+    input.classList.toggle("saved", edit
       ? !edit.saving && !edit.error && edit.value === edit.saved && (edit.confirmed || Boolean(edit.saved))
       : Boolean(value));
-    getcontactInput.classList.toggle("failed", Boolean(edit?.error));
-    const status = $("whatsapp-getcontact-result");
+    input.classList.toggle("failed", Boolean(edit?.error));
     status.textContent = edit?.error || (edit?.saving ? "Menyimpan nama Getcontact…" : "");
     status.hidden = !status.textContent;
+  }
+
+  function renderGetcontact() {
+    const lead = getcontactLead();
+    $("whatsapp-getcontact").hidden = !lead;
+    getcontactInput.disabled = !lead || loadingChat;
+    renderGetcontactField(lead, getcontactInput, $("whatsapp-getcontact-result"));
+  }
+
+  function refreshGetcontact(lead) {
+    renderGetcontact();
+    const card = contactCards.get(leadKey(lead));
+    if (card) renderGetcontactField(card.lead, card.name, card.nameStatus);
   }
 
   async function saveGetcontact(edit) {
@@ -87,19 +109,14 @@ export function setupCompanion({ api, origin }) {
     const name = raw.trim();
     if (name === edit.saved) {
       edit.value = name;
-      renderGetcontact();
+      refreshGetcontact(edit.lead);
       return;
     }
     edit.saving = true;
     edit.error = "";
-    renderGetcontact();
+    refreshGetcontact(edit.lead);
     try {
-      const response = await api("/api/leads/" + edit.lead.id, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ getcontactName: name }),
-      });
-      const saved = await response.json();
+      const saved = await patchLead(edit.lead, { getcontactName: name });
       if (getcontactEdits.get(key) !== edit || edit.lead.origin !== origin()) return;
       edit.saved = saved.getcontactName;
       edit.confirmed = true;
@@ -115,7 +132,7 @@ export function setupCompanion({ api, origin }) {
       if (edit.value.trim() === name) edit.error = error.message;
     } finally {
       edit.saving = false;
-      renderGetcontact();
+      refreshGetcontact(edit.lead);
       if (edit.value.trim() !== name && edit.value.trim() !== edit.saved) saveGetcontact(edit);
     }
   }
@@ -138,7 +155,8 @@ export function setupCompanion({ api, origin }) {
     $("whatsapp-contact-toggle").hidden = !chat?.ready;
     const checkbox = $("whatsapp-contact-checkbox");
     checkbox.checked = Boolean(contacted);
-    checkbox.disabled = !chat?.ready || loadingChat || chat?.status === "saving";
+    checkbox.disabled = !chat?.ready || loadingChat || chat?.status === "saving" ||
+      pendingFields.has(fieldKey(chat.lead, "contacted"));
     renderGetcontact();
     renderLeadTypes();
     renderContacts();
@@ -167,18 +185,31 @@ export function setupCompanion({ api, origin }) {
     if (changed) loadContacts();
   }
 
-  function setAccess(allowed, supportsLeadTypes) {
+  function setAccess(allowed, supportsLeadTypes, supportsLeadTypeFilter) {
     if (leadTypesAvailable !== supportsLeadTypes) {
       leadTypesAvailable = supportsLeadTypes;
       renderLeadTypes();
+      renderContacts();
     }
-    if (accessible === allowed) return;
+    const showLeadTypeFilter = allowed && supportsLeadTypeFilter;
+    const filterChanged = leadTypeFilterAvailable !== showLeadTypeFilter;
+    if (filterChanged) {
+      leadTypeFilterAvailable = showLeadTypeFilter;
+      $("whatsapp-type-filter-group").hidden = !showLeadTypeFilter;
+      if (!showLeadTypeFilter) $("whatsapp-type-filter").value = "";
+      page = 1;
+    }
+    if (accessible === allowed) {
+      if (accessible && filterChanged) loadContacts();
+      return;
+    }
     accessible = allowed;
     if (!allowed) {
       listVersion += 1;
       contacts = [];
       for (const edit of getcontactEdits.values()) clearTimeout(edit.timer);
       getcontactEdits.clear();
+      pendingFields.clear();
       page = 1;
       renderChat(null);
       $("whatsapp-list-status").textContent = "";
@@ -216,30 +247,119 @@ export function setupCompanion({ api, origin }) {
     renderChat(response?.state || chat);
   }
 
+  async function saveListField(card, field, value) {
+    const { lead } = card;
+    const key = fieldKey(lead, field);
+    if (!accessible || lead.origin !== origin() || pendingFields.has(key)) return;
+    pendingFields.add(key);
+    card.result.textContent = "";
+    card.result.hidden = true;
+    renderChat(chat);
+    try {
+      const saved = await patchLead(lead, { [field]: value });
+      if (!accessible || lead.origin !== origin()) return;
+      const resultField = field === "contacted" ? "contactedAt" : field;
+      const current = listedLead(lead);
+      if (current) current[resultField] = saved[resultField];
+      if (chat?.lead && leadKey(chat.lead) === leadKey(lead)) {
+        chat.lead[resultField] = saved[resultField];
+        if (field === "contacted") {
+          chat.contactedAt = saved.contactedAt;
+          chat.status = "";
+        }
+      }
+      if (tabId !== undefined) {
+        chrome.tabs.sendMessage(tabId, {
+          type: "update-whatsapp-lead-details", id: lead.id, origin: lead.origin,
+          [resultField]: saved[resultField],
+        }).catch(() => {});
+      }
+      loadContacts();
+    } catch (error) {
+      card.result.textContent = error.message;
+      card.result.hidden = false;
+    } finally {
+      pendingFields.delete(key);
+      renderChat(chat);
+    }
+  }
+
+  function makeContactCard() {
+    const item = document.createElement("li");
+    item.className = "contact-card";
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "secondary contact-item";
+    const company = document.createElement("strong");
+    const phone = document.createElement("span");
+    open.append(company, phone);
+
+    const controls = document.createElement("div");
+    controls.className = "contact-card-controls";
+    const contactedLabel = document.createElement("label");
+    contactedLabel.className = "check";
+    const contacted = document.createElement("input");
+    contacted.type = "checkbox";
+    contactedLabel.append(contacted, "Sudah dihubungi");
+    const type = document.createElement("select");
+    for (const button of leadTypeButtons) {
+      const option = document.createElement("option");
+      option.value = option.textContent = button.textContent;
+      type.append(option);
+    }
+    controls.append(contactedLabel, type);
+
+    const name = document.createElement("input");
+    name.type = "text";
+    name.className = "contact-getcontact";
+    name.placeholder = "Nama Getcontact";
+    name.maxLength = 200;
+    const nameStatus = document.createElement("p");
+    nameStatus.className = "muted";
+    nameStatus.setAttribute("role", "status");
+    const result = document.createElement("p");
+    result.className = "error";
+    result.setAttribute("role", "status");
+    result.hidden = true;
+    item.append(open, controls, name, nameStatus, result);
+
+    const card = { item, open, company, phone, contacted, type, name, nameStatus, result, lead: null };
+    open.addEventListener("click", () => choose(card.lead));
+    contacted.addEventListener("change", () => saveListField(card, "contacted", contacted.checked));
+    type.addEventListener("change", () => saveListField(card, "leadType", type.value));
+    bindGetcontactInput(name, () => card.lead);
+    return card;
+  }
+
   function renderContacts() {
-    $("whatsapp-leads").replaceChildren(...contacts.map((lead) => {
-      const item = document.createElement("li");
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "secondary contact-item";
-      button.disabled = loadingChat;
-      const active = (chat?.ready || chat?.flagOnly) && chat.lead.id === lead.id;
-      button.setAttribute("aria-pressed", String(Boolean(active)));
-      const company = document.createElement("strong");
-      company.textContent = lead.name;
-      const phone = document.createElement("span");
-      phone.textContent = "+" + lead.phone;
-      const status = document.createElement("span");
-      status.className = "badge " + (lead.contactedAt ? "online" : "");
-      status.textContent = lead.contactedAt ? "Sudah dihubungi" : "Belum dihubungi";
-      const leadType = document.createElement("span");
-      leadType.className = "badge lead-type-badge";
-      leadType.textContent = lead.leadType || "PENDING";
-      button.append(company, phone, status, leadType);
-      button.addEventListener("click", () => choose(lead));
-      item.append(button);
-      return item;
-    }));
+    const list = $("whatsapp-leads");
+    const keys = new Set(contacts.map(leadKey));
+    for (const [key, card] of contactCards) {
+      if (!keys.has(key)) {
+        card.item.remove();
+        contactCards.delete(key);
+      }
+    }
+    for (const [index, lead] of contacts.entries()) {
+      const key = leadKey(lead);
+      const card = contactCards.get(key) || makeContactCard();
+      contactCards.set(key, card);
+      card.lead = lead;
+      const selected = chat?.lead && leadKey(chat.lead) === key;
+      card.open.disabled = loadingChat;
+      card.open.setAttribute("aria-pressed", String(Boolean(selected && (chat.ready || chat.flagOnly))));
+      card.company.textContent = lead.name;
+      card.phone.textContent = "+" + lead.phone;
+      card.contacted.checked = Boolean(lead.contactedAt);
+      card.contacted.disabled = pendingFields.has(fieldKey(lead, "contacted")) || Boolean(selected && chat.status === "saving");
+      card.contacted.setAttribute("aria-label", "Sudah dihubungi — " + lead.name);
+      card.type.value = lead.leadType || "PENDING";
+      card.type.disabled = !leadTypesAvailable || pendingFields.has(fieldKey(lead, "leadType")) || Boolean(selected && savingLeadType);
+      card.type.setAttribute("aria-label", "Tipe lead — " + lead.name);
+      card.name.setAttribute("aria-label", "Nama Getcontact — " + lead.name);
+      renderGetcontactField(lead, card.name, card.nameStatus);
+      if (list.children[index] !== card.item) list.insertBefore(card.item, list.children[index] || null);
+    }
   }
 
   async function loadContacts() {
@@ -254,6 +374,8 @@ export function setupCompanion({ api, origin }) {
         page,
         q: $("whatsapp-search").value.trim(),
       });
+      const leadType = $("whatsapp-type-filter").value;
+      if (leadTypeFilterAvailable && leadType) params.set("leadType", leadType);
       const server = origin();
       const response = await api("/api/leads?" + params);
       const result = await response.json();
@@ -289,14 +411,10 @@ export function setupCompanion({ api, origin }) {
     const isSelected = () => tabId === id && chat?.lead.id === lead.id && chat.lead.origin === lead.origin;
     savingLeadType = true;
     renderLeadTypes();
+    renderContacts();
     leadTypeResult("Menyimpan tipe lead…");
     try {
-      const response = await api("/api/leads/" + lead.id, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ leadType }),
-      });
-      const saved = await response.json();
+      const saved = await patchLead(lead, { leadType });
       if (isSelected()) {
         chat.lead.leadType = saved.leadType;
         leadTypeResult("Tipe lead disimpan.");
@@ -315,6 +433,7 @@ export function setupCompanion({ api, origin }) {
     } finally {
       savingLeadType = false;
       renderLeadTypes();
+      renderContacts();
     }
   }
 
@@ -322,29 +441,33 @@ export function setupCompanion({ api, origin }) {
     button.addEventListener("click", () => saveLeadType(button.textContent));
   }
 
-  getcontactInput.addEventListener("input", () => {
-    const lead = getcontactLead();
-    if (!lead || tabId === undefined || loadingChat) return;
-    const key = leadKey(lead);
-    const edit = getcontactEdits.get(key) || { lead, saved: lead.getcontactName || "" };
-    edit.value = getcontactInput.value;
-    edit.tabId = tabId;
-    edit.error = "";
-    getcontactEdits.set(key, edit);
-    clearTimeout(edit.timer);
-    edit.timer = setTimeout(() => saveGetcontact(edit), 400);
-    renderGetcontact();
-  });
-  getcontactInput.addEventListener("blur", () => {
-    const lead = getcontactLead();
-    const edit = lead && getcontactEdits.get(leadKey(lead));
-    if (edit) saveGetcontact(edit);
-  });
-  getcontactInput.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter" || event.isComposing) return;
-    event.preventDefault();
-    getcontactInput.blur();
-  });
+  function bindGetcontactInput(input, getLead) {
+    input.addEventListener("input", () => {
+      const lead = getLead();
+      if (!lead || tabId === undefined || input.disabled) return;
+      const key = leadKey(lead);
+      const edit = getcontactEdits.get(key) || { lead, saved: lead.getcontactName || "" };
+      edit.value = input.value;
+      edit.tabId = tabId;
+      edit.error = "";
+      getcontactEdits.set(key, edit);
+      clearTimeout(edit.timer);
+      edit.timer = setTimeout(() => saveGetcontact(edit), 400);
+      refreshGetcontact(lead);
+    });
+    input.addEventListener("blur", () => {
+      const lead = getLead();
+      const edit = lead && getcontactEdits.get(leadKey(lead));
+      if (edit) saveGetcontact(edit);
+    });
+    input.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || event.isComposing) return;
+      event.preventDefault();
+      input.blur();
+    });
+  }
+
+  bindGetcontactInput(getcontactInput, getcontactLead);
 
   for (const [index, button] of introButtons.entries()) {
     button.addEventListener("click", async () => {
@@ -376,10 +499,12 @@ export function setupCompanion({ api, origin }) {
       $("whatsapp-feedback").textContent = "Pilih ulang kontak di WA Companion, lalu coba simpan lagi.";
     }
   });
-  $("whatsapp-filter").addEventListener("change", () => {
-    page = 1;
-    loadContacts();
-  });
+  for (const id of ["whatsapp-filter", "whatsapp-type-filter"]) {
+    $(id).addEventListener("change", () => {
+      page = 1;
+      loadContacts();
+    });
+  }
   $("whatsapp-search").addEventListener("input", () => {
     clearTimeout(searchTimer);
     page = 1;

@@ -75,11 +75,11 @@ Di komputer sendiri (tanpa `API_TOKEN`), dashboard dan ekstensi bisa memakai ser
 ## WA Companion
 
 1. Masuk ke ekstensi dan buka WhatsApp Web. Tab **WA Companion** aktif selama tab browser yang dipilih adalah WhatsApp Web.
-2. Cari kontak atau saring **Semua**, **Belum dihubungi**, atau **Sudah dihubungi**. Klik kontak untuk mencarinya lewat **Chat baru** di halaman WhatsApp yang sama.
+2. Cari kontak atau gabungkan filter **Status** dan **Tipe lead**. Klik kontak untuk mencarinya lewat **Chat baru** di halaman WhatsApp yang sama.
 3. Klik **Intro 1**, **Intro 2**, atau **Intro 3** untuk mengisi draf. Pilihan ketiganya berasal dari satu template yang dipilih berdasarkan lead. Tekan Enter di WhatsApp untuk mengirim.
 4. Ketika pesan pertama muncul sebagai pesan keluar, status lead otomatis disimpan dan daftar di Companion diperbarui. Centang atau hapus centang **Sudah dihubungi** untuk mengubah status kontak langsung dari Companion.
 5. Pilih **PENDING**, **COLD**, **WARM**, **HOT**, **CLOSE WON**, **CLOSE LOST**, atau **INVALID** untuk menyimpan tipe lead. Lead baru dan data lama mulai dari **PENDING**. Pilih **INVALID** jika nomor tidak terdaftar di WhatsApp. Tombol ini tetap tersedia jika chat gagal dibuka.
-6. Ketik langsung di **Nama Getcontact**. Nama tersimpan otomatis dan border kolom menjadi hijau setelah penyimpanan berhasil.
+6. Ubah **Sudah dihubungi**, **Tipe lead**, atau **Nama Getcontact** langsung pada kartu di daftar. Nama tersimpan otomatis dan border kolom menjadi hijau setelah penyimpanan berhasil.
 
 Pembaruan ini memerlukan backend yang sudah mendukung login ekstensi. Sesi ekstensi berlaku sampai keluar dari ekstensi, browser ditutup, server dimulai ulang, atau masa sesi server habis.
 

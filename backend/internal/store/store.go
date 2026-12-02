@@ -256,11 +256,12 @@ const (
 
 // Filter menyaring daftar lead.
 type Filter struct {
-	Status string // StatusAll, StatusContacted, atau StatusNew
-	Search string // dicari di nama, alamat, dan telepon
-	Phone  string // PhoneAll atau salah satu jenis nomor
-	Limit  int    // 0 berarti semua
-	Offset int
+	Status   string // StatusAll, StatusContacted, atau StatusNew
+	Search   string // dicari di nama, alamat, dan telepon
+	Phone    string // PhoneAll atau salah satu jenis nomor
+	LeadType string // kosong berarti semua tipe
+	Limit    int    // 0 berarti semua
+	Offset   int
 }
 
 const searchCondition = `($1 = '' OR name ILIKE $1 OR address ILIKE $1 OR phone ILIKE $1)`
@@ -283,18 +284,19 @@ func (s *Store) List(f Filter) ([]scraper.Place, error) {
 		  AND ($2 = '' OR ($2 = 'contacted' AND contacted_at IS NOT NULL)
 		               OR ($2 = 'new' AND contacted_at IS NULL))
 		  AND ($3 = '' OR $3 = `+phoneType+`)
+		  AND ($4 = '' OR lead_type = $4)
 		ORDER BY created_at DESC, id DESC
-		LIMIT NULLIF($4::int, 0) OFFSET $5`,
-		searchPattern(f.Search), f.Status, f.Phone, f.Limit, f.Offset)
+		LIMIT NULLIF($5::int, 0) OFFSET $6`,
+		searchPattern(f.Search), f.Status, f.Phone, f.LeadType, f.Limit, f.Offset)
 }
 
 // Counts adalah jumlah lead untuk tiap pilihan saringan.
 type Counts struct {
 	// Status berisi "all", "contacted", dan "new", dihitung dengan saringan
-	// pencarian dan jenis nomor.
+	// pencarian, jenis nomor, dan tipe lead.
 	Status map[string]int
 	// Phone berisi "all" dan tiap jenis nomor, dihitung dengan saringan
-	// pencarian dan status.
+	// pencarian, status, dan tipe lead.
 	Phone map[string]int
 }
 
@@ -308,8 +310,8 @@ func (s *Store) Counts(f Filter) (Counts, error) {
 	defer cancel()
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT contacted_at IS NOT NULL, `+phoneType+`, COUNT(*)
-		FROM places WHERE `+searchCondition+`
-		GROUP BY 1, 2`, searchPattern(f.Search))
+		FROM places WHERE `+searchCondition+` AND ($2 = '' OR lead_type = $2)
+		GROUP BY 1, 2`, searchPattern(f.Search), f.LeadType)
 	if err != nil {
 		return c, err
 	}
@@ -371,10 +373,17 @@ func (s *Store) SetGetcontactName(id int64, name string) (scraper.Place, error) 
 	return p, err
 }
 
-func (s *Store) SetLeadType(id int64, leadType string) (scraper.Place, error) {
+func ValidLeadType(leadType string) bool {
 	switch leadType {
 	case "PENDING", "COLD", "WARM", "HOT", "CLOSE WON", "CLOSE LOST", "INVALID":
+		return true
 	default:
+		return false
+	}
+}
+
+func (s *Store) SetLeadType(id int64, leadType string) (scraper.Place, error) {
+	if !ValidLeadType(leadType) {
 		return scraper.Place{}, ErrInvalid
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)

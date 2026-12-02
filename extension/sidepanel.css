@@ -44,19 +44,24 @@ h1 { font-size: 16px; margin: 0; }
 #whatsapp-feedback { margin-top: 8px; }
 #whatsapp-contact { margin: 8px 0 0; }
 #whatsapp-contact-checkbox { accent-color: var(--accent); }
-#whatsapp-getcontact-name.saved { border-color: var(--ok); box-shadow: 0 0 0 1px var(--ok); }
-#whatsapp-getcontact-name.failed { border-color: var(--danger); }
+#whatsapp-getcontact-name.saved, .contact-getcontact.saved { border-color: var(--ok); box-shadow: 0 0 0 1px var(--ok); }
+#whatsapp-getcontact-name.failed, .contact-getcontact.failed { border-color: var(--danger); }
 .lead-type-controls { margin-top: 12px; }
 .lead-type-buttons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-top: 4px; }
 .lead-type-buttons button { min-width: 0; padding: 6px 3px; font-size: 11px; }
 .lead-type-buttons button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--bg); }
-#whatsapp-leads .lead-type-badge { color: var(--accent); border-color: var(--accent); }
 #whatsapp-leads { display: grid; gap: 6px; padding: 0; list-style: none; }
-.contact-item { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; text-align: left; }
-.contact-item strong { flex: 0 0 100%; overflow-wrap: anywhere; }
-.contact-item span { color: var(--muted); }
-.contact-item span.online { color: var(--ok); }
-.contact-item[aria-pressed="true"] { border-color: var(--accent); background: var(--card); }
+.contact-card { border: 1px solid var(--border); border-radius: 6px; padding: 7px 8px; }
+.contact-card .contact-item { display: grid; gap: 2px; padding: 0; border: 0; text-align: left; }
+.contact-card .contact-item strong { overflow-wrap: anywhere; }
+.contact-card .contact-item span { color: var(--muted); font-size: 12px; }
+.contact-card .contact-item[aria-pressed="true"] strong { color: var(--accent); }
+.contact-card-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .9fr); align-items: center; gap: 6px; margin: 5px 0; }
+.contact-card-controls .check { margin: 0; font-size: 12px; }
+.contact-card-controls select { min-width: 0; padding: 3px 5px; font-size: 12px; }
+.contact-card-controls input { accent-color: var(--accent); }
+.contact-card .contact-getcontact { padding: 4px 6px; font-size: 12px; }
+.contact-card p { margin: 4px 0 0; }
 
 .badge { font-size: 11px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 99px; color: var(--muted); }
 .badge.online { color: var(--ok); border-color: var(--ok); }

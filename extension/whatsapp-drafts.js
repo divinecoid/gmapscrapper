@@ -190,6 +190,10 @@
       for (const field of ["leadType", "getcontactName"]) {
         if (typeof message[field] === "string") selected.lead[field] = message[field];
       }
+      if (message.contactedAt === null || typeof message.contactedAt === "string") {
+        selected.contactedAt = selected.lead.contactedAt = message.contactedAt;
+        if (selected.status !== "saving") selected.status = "";
+      }
       reply(state());
     }
     if (message.type === "choose-whatsapp-lead") {

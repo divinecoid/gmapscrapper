@@ -22,12 +22,14 @@ const (
 	maxNameLength = 200 // karakter
 )
 
-// leadFilter membaca ?status=, ?phone=, dan ?q=.
+// leadFilter membaca ?status=, ?phone=, ?leadType=, dan ?q=.
 func leadFilter(r *http.Request) (store.Filter, error) {
+	query := r.URL.Query()
 	f := store.Filter{
-		Status: r.URL.Query().Get("status"),
-		Phone:  r.URL.Query().Get("phone"),
-		Search: strings.TrimSpace(r.URL.Query().Get("q")),
+		Status:   query.Get("status"),
+		Phone:    query.Get("phone"),
+		Search:   strings.TrimSpace(query.Get("q")),
+		LeadType: query.Get("leadType"),
 	}
 	switch f.Phone {
 	case "all":
@@ -45,6 +47,9 @@ func leadFilter(r *http.Request) (store.Filter, error) {
 	}
 	if !utf8.ValidString(f.Search) || strings.ContainsRune(f.Search, 0) || utf8.RuneCountInString(f.Search) > 200 {
 		return f, errors.New("kata pencarian tidak valid")
+	}
+	if f.LeadType != "" && !store.ValidLeadType(f.LeadType) {
+		return f, errors.New("tipe lead tidak valid")
 	}
 	return f, nil
 }

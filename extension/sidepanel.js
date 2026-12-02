@@ -214,7 +214,7 @@ function showAccount(account) {
   $("login").hidden = signedIn || !account?.extensionLogin || account.loginEnabled === false;
   $("logout").hidden = !signedIn || account.local;
   if (!signedIn) renderJob(null);
-  companion.setAccess(signedIn, account?.leadTypes === true);
+  companion.setAccess(signedIn, account?.leadTypes === true, account?.leadTypeFilter === true);
 }
 
 // Satu loop polling: cepat saat job berjalan, santai saat diam.

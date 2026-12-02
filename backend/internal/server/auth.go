@@ -174,6 +174,7 @@ func (a *auth) register(mux *http.ServeMux, local bool) {
 			"authenticated":  local || a.loggedIn(r) || a.validSession(extensionSession(r), true),
 			"extensionLogin": true,
 			"leadTypes":      true,
+			"leadTypeFilter": true,
 			"loginEnabled":   a.enabled(),
 			"local":          local,
 		})

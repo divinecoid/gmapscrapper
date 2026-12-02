@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 
@@ -53,5 +54,74 @@ func TestLeadType(t *testing.T) {
 	}
 	if lead := current(); lead.LeadType != "HOT" || lead.ContactedAt == nil || lead.GetcontactName != "Nama baru" {
 		t.Fatalf("tipe, status kontak, dan Getcontact saling memengaruhi: %+v", lead)
+	}
+}
+
+func TestLeadTypeFilter(t *testing.T) {
+	b, manager := dashboard(t, testPassword)
+	if got := b.login("admin", testPassword); got != http.StatusOK {
+		t.Fatalf("login: %d", got)
+	}
+	add := func(index int, leadType string, contacted bool) {
+		t.Helper()
+		lead, inserted, err := manager.store.Insert(scraper.Place{
+			Name:    fmt.Sprintf("Uji filter %d", index),
+			Phone:   fmt.Sprintf("081235%06d", index),
+			MapsURL: fmt.Sprintf("https://x/!1s0x1:0x%x", index+10),
+		})
+		if err != nil || !inserted {
+			t.Fatalf("masukkan lead %d: %v", index, err)
+		}
+		if _, err := manager.store.SetLeadType(lead.ID, leadType); err != nil {
+			t.Fatal(err)
+		}
+		if contacted {
+			if _, err := manager.store.SetContacted(lead.ID, true); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for index := range 51 {
+		add(index, "HOT", false)
+	}
+	add(51, "HOT", true)
+	add(52, "WARM", false)
+	add(53, "INVALID", false)
+	add(54, "CLOSE WON", true)
+
+	for _, test := range []struct {
+		query, leadType string
+		contacted       bool
+		total, rows     int
+	}{
+		{"status=new&leadType=HOT&page=1", "HOT", false, 51, 50},
+		{"status=new&leadType=HOT&page=2", "HOT", false, 51, 1},
+		{"status=contacted&leadType=HOT", "HOT", true, 1, 1},
+		{"status=new&leadType=WARM", "WARM", false, 1, 1},
+		{"status=new&leadType=INVALID&q=Uji+filter+53", "INVALID", false, 1, 1},
+		{"status=contacted&leadType=INVALID", "INVALID", true, 0, 0},
+		{"status=contacted&leadType=CLOSE+WON", "CLOSE WON", true, 1, 1},
+	} {
+		t.Run(test.query, func(t *testing.T) {
+			res := b.do(http.MethodGet, "/api/leads?phone=mobile&"+test.query, "")
+			var result struct {
+				Total int
+				Items []scraper.Place
+			}
+			if err := json.Unmarshal(res.Body.Bytes(), &result); err != nil || res.Code != http.StatusOK {
+				t.Fatalf("daftar lead: %d %s %v", res.Code, res.Body, err)
+			}
+			if result.Total != test.total || len(result.Items) != test.rows {
+				t.Fatalf("jumlah lead: total=%d baris=%d", result.Total, len(result.Items))
+			}
+			for _, lead := range result.Items {
+				if lead.LeadType != test.leadType || (lead.ContactedAt != nil) != test.contacted {
+					t.Fatalf("hasil tidak sesuai filter: %+v", lead)
+				}
+			}
+		})
+	}
+	if res := b.do(http.MethodGet, "/api/leads?leadType=UNKNOWN", ""); res.Code != http.StatusBadRequest {
+		t.Fatalf("filter tidak dikenal: %d %s", res.Code, res.Body)
 	}
 }
