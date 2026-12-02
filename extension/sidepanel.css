@@ -43,8 +43,14 @@ h1 { font-size: 16px; margin: 0; }
 #whatsapp-chat { margin-top: 0; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); }
 #whatsapp-feedback { margin-top: 8px; }
 #whatsapp-contact { margin: 8px 0 0; }
-#whatsapp-contact.saved { color: var(--ok); }
-#whatsapp-retry { margin-top: 8px; }
+#whatsapp-contact-checkbox { accent-color: var(--accent); }
+#whatsapp-getcontact-name.saved { border-color: var(--ok); box-shadow: 0 0 0 1px var(--ok); }
+#whatsapp-getcontact-name.failed { border-color: var(--danger); }
+.lead-type-controls { margin-top: 12px; }
+.lead-type-buttons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-top: 4px; }
+.lead-type-buttons button { min-width: 0; padding: 6px 3px; font-size: 11px; }
+.lead-type-buttons button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--bg); }
+#whatsapp-leads .lead-type-badge { color: var(--accent); border-color: var(--accent); }
 #whatsapp-leads { display: grid; gap: 6px; padding: 0; list-style: none; }
 .contact-item { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; text-align: left; }
 .contact-item strong { flex: 0 0 100%; overflow-wrap: anywhere; }

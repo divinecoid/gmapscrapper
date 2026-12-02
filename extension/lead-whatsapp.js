@@ -12,7 +12,9 @@ document.addEventListener("click", async (event) => {
 
   event.preventDefault();
   try {
-    const result = await chrome.runtime.sendMessage({ type: "open-lead-whatsapp", lead: { id, name, phone } });
+    const { leadType, contactedAt, getcontactName } = link.dataset;
+    const lead = { id, name, phone, leadType, getcontactName, contactedAt: contactedAt === "" ? null : contactedAt };
+    const result = await chrome.runtime.sendMessage({ type: "open-lead-whatsapp", lead });
     if (result?.opened) return;
   } catch (error) {
     console.error(error);
@@ -20,10 +22,14 @@ document.addEventListener("click", async (event) => {
   window.open(url.href, "_blank", "noopener,noreferrer");
 });
 
+async function dashboardDrafts(id) {
+  const url = new URL(`/api/leads/${id}/whatsapp-drafts`, location.origin);
+  const response = await fetch(url.href, { credentials: "same-origin", cache: "no-store", redirect: "error" });
+  return response.ok ? response.json() : null;
+}
+
 chrome.runtime.onMessage.addListener((message, _sender, reply) => {
   if (message.type !== "get-dashboard-whatsapp-drafts" || !Number.isSafeInteger(message.id) || message.id < 1) return;
-  fetch("/api/leads/" + message.id + "/whatsapp-drafts", { cache: "no-store", redirect: "error" })
-    .then((response) => response.ok ? response.json() : null)
-    .then(reply, () => reply(null));
+  dashboardDrafts(message.id).then(reply, () => reply(null));
   return true;
 });

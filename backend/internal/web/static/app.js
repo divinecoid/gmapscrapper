@@ -179,6 +179,9 @@ function leadRow(lead) {
       const chat = document.createElement("a");
       chat.className = "wa";
       chat.dataset.leadId = lead.id;
+      chat.dataset.leadType = lead.leadType;
+      chat.dataset.contactedAt = lead.contactedAt || "";
+      chat.dataset.getcontactName = lead.getcontactName;
       chat.textContent = "Chat WhatsApp";
       chat.href = whatsappURL(lead.phone);
       chat.target = "_blank";

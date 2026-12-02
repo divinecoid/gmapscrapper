@@ -5,6 +5,8 @@ chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(consol
 
 const whatsapp = "https://web.whatsapp.com";
 const launchKey = (tabId) => "whatsapp-launch:" + tabId;
+const validDrafts = (drafts) => Array.isArray(drafts) && drafts.length === 3 &&
+  drafts.every((draft) => typeof draft === "string" && draft.trim());
 
 function dashboard(url) {
   return url.origin === defaultServer ||
@@ -12,11 +14,17 @@ function dashboard(url) {
 }
 
 async function launchChat(lead, sender, origin) {
-  const { drafts } = await chrome.tabs.sendMessage(sender.tab.id, {
+  let { drafts } = await chrome.tabs.sendMessage(sender.tab.id, {
     type: "get-dashboard-whatsapp-drafts", id: lead.id,
-  }, { frameId: 0 }) || {};
-  if (!Array.isArray(drafts) || drafts.length !== 3 || !drafts.every((draft) => typeof draft === "string" && draft.trim())) {
-    return { opened: false };
+  }, { frameId: 0 }).catch(() => null) || {};
+  if (!validDrafts(drafts)) {
+    const response = await request(origin, `/api/leads/${lead.id}/whatsapp-drafts`)
+      .then((res) => res.json()).catch(() => null);
+    drafts = response?.drafts;
+  }
+  if (!validDrafts(drafts)) {
+    await chrome.tabs.create({ windowId: sender.tab.windowId, url: "https://wa.me/" + lead.phone });
+    return { opened: true };
   }
 
   const tab = await chrome.tabs.create({ windowId: sender.tab.windowId, url: "about:blank" });
@@ -41,13 +49,13 @@ async function claimLaunch(tabId, url) {
   return lead;
 }
 
-async function markContacted(id, origin) {
+async function setContacted(id, origin, contacted) {
   const { settings } = await chrome.storage.local.get("settings");
   if (origin !== serverOrigin(settings?.["server-url"] || defaultServer)) {
     return { error: "Ganti alamat server ke server lead ini, lalu coba simpan lagi." };
   }
   try {
-    const res = await request(origin, "/api/leads/" + id, json("PATCH", { contacted: true }));
+    const res = await request(origin, "/api/leads/" + id, json("PATCH", { contacted }));
     const lead = await res.json();
     return { contactedAt: lead.contactedAt };
   } catch (err) {
@@ -68,9 +76,10 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     work = launchChat(lead, sender, url.origin);
   } else if (url.origin === whatsapp && message?.type === "claim-whatsapp-launch" && url.pathname === "/send") {
     work = claimLaunch(sender.tab.id, url);
-  } else if (url.origin === whatsapp && message?.type === "mark-whatsapp-contacted" &&
-             Number.isSafeInteger(message.id) && message.id > 0 && typeof message.origin === "string") {
-    work = markContacted(message.id, message.origin);
+  } else if (url.origin === whatsapp && message?.type === "set-whatsapp-contacted" &&
+             Number.isSafeInteger(message.id) && message.id > 0 && typeof message.origin === "string" &&
+             typeof message.contacted === "boolean") {
+    work = setContacted(message.id, message.origin, message.contacted);
   } else {
     return;
   }

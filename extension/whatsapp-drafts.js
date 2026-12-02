@@ -1,21 +1,27 @@
 (() => {
-  const outgoing = "#main .message-out";
+  const outgoing = '#main .message-out, #main [data-id^="true_"]';
+  const messageText = '.selectable-text, [data-testid="msg-text"], [data-testid="message-text"], .copyable-text[dir]';
   const read = (element) => element.innerText.replace(/\u00a0/g, " ").trim();
+  const comparable = (text) => text.replace(/[\u200e\u200f\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim();
   let selected;
   let opening = false;
   let interaction = 0;
   let pending;
 
+  function sameChat(header = document.querySelector(chatHeader)) {
+    return selected && !selected.left && header && selected.title === chatTitle(header) &&
+      (selected.header === header || matchesPhone(header, selected.lead.phone));
+  }
+
   function currentChat() {
-    return selected && !selected.left && selected.header === document.querySelector(chatHeader) &&
-      selected.composer === document.querySelector(chatComposer) &&
-      selected.title === chatTitle(selected.header);
+    return sameChat() ? document.querySelector(chatComposer) : null;
   }
 
   function state() {
     if (!selected) return null;
     const { lead, status, error, contactedAt } = selected;
-    return { lead, status, error, contactedAt, ready: Boolean(currentChat()) };
+    const ready = Boolean(currentChat());
+    return { lead, status, error, contactedAt, ready, flagOnly: selected.flagOnly === true };
   }
 
   function announce() {
@@ -23,9 +29,8 @@
   }
 
   function bindChat(lead, drafts, placedText = "") {
-    const composer = document.querySelector(chatComposer);
     const header = document.querySelector(chatHeader);
-    selected = { lead, drafts, composer, header, title: chatTitle(header), placedText, contactedAt: lead.contactedAt };
+    selected = { lead, drafts, header, title: chatTitle(header), placedText, contactedAt: lead.contactedAt };
     pending = null;
     announce();
   }
@@ -41,6 +46,11 @@
     }
     if (currentChat() && selected.lead.id === lead.id && selected.lead.origin === lead.origin) {
       selected.drafts = drafts;
+      selected.lead.leadType = lead.leadType;
+      selected.lead.getcontactName = lead.getcontactName;
+      if (selected.status !== "saving" && lead.contactedAt !== undefined) {
+        selected.contactedAt = lead.contactedAt;
+      }
       return { state: state() };
     }
     opening = true;
@@ -52,15 +62,21 @@
       bindChat(lead, drafts);
       return { state: state() };
     } catch (err) {
-      return { error: cancelled() ? "Pemilihan chat dibatalkan." : err.message };
+      if (cancelled()) return { error: "Pemilihan chat dibatalkan." };
+      // Chat lama tidak boleh dipakai untuk mengirim pesan ke lead yang gagal dibuka.
+      selected = { lead, left: true, flagOnly: true, contactedAt: lead.contactedAt };
+      pending = null;
+      announce();
+      return { error: err.message, state: state() };
     } finally {
       opening = false;
     }
   }
 
   function insertIntro(index, id) {
-    if (!currentChat() || selected.lead.id !== id) return { error: "Pilih kembali kontak di WA Companion." };
-    const { composer, drafts } = selected;
+    const composer = currentChat();
+    if (!composer || selected.lead.id !== id) return { error: "Pilih kembali kontak di WA Companion." };
+    const { drafts } = selected;
     const draft = drafts[index];
     if (typeof draft !== "string") return null;
     const current = read(composer);
@@ -74,63 +90,77 @@
     return { inserted: true };
   }
 
-  async function saveContact(chat) {
+  async function saveContact(chat, contacted) {
+    if (chat.status === "saving") return;
+    pending = null;
     chat.status = "saving";
     announce();
     const result = await chrome.runtime.sendMessage({
-      type: "mark-whatsapp-contacted", id: chat.lead.id, origin: chat.lead.origin,
+      type: "set-whatsapp-contacted", id: chat.lead.id, origin: chat.lead.origin, contacted,
     }).catch((err) => ({ error: err.message }));
-    chat.contactedAt = result?.contactedAt;
-    chat.status = chat.contactedAt ? "contacted" : "error";
-    chat.error = result?.error || "Status belum bisa disimpan.";
+    const saved = result && !result.error && Object.hasOwn(result, "contactedAt") &&
+      Boolean(result.contactedAt) === contacted;
+    if (saved) chat.contactedAt = result.contactedAt;
+    chat.status = saved ? "" : "error";
+    chat.error = saved ? "" : result?.error || "Status belum bisa disimpan.";
     announce();
-    chrome.runtime.sendMessage({
-      type: "whatsapp-contact-saved", id: chat.lead.id, origin: chat.lead.origin, contactedAt: chat.contactedAt,
-    }).catch(() => {});
+    if (saved) {
+      chrome.runtime.sendMessage({
+        type: "whatsapp-contact-saved", id: chat.lead.id, origin: chat.lead.origin, contactedAt: chat.contactedAt,
+      }).catch(() => {});
+    }
   }
 
-  const outgoingKey = (bubble) => bubble.closest("[data-id]")?.getAttribute("data-id") || bubble;
+  const outgoingKey = (bubble) => bubble.closest('[data-id^="true_"]')?.getAttribute("data-id") || bubble;
 
   function leaveChat() {
-    if (!selected || selected.left) return;
+    if (!selected) return;
+    if (selected.flagOnly) {
+      selected = null;
+      announce();
+      return;
+    }
+    if (selected.left) return;
     selected.left = true;
     pending = null;
     announce();
   }
 
   function trackSend() {
-    if (!currentChat() || selected.contactedAt || selected.status) return;
-    const text = read(selected.composer);
+    const composer = currentChat();
+    if (!composer || selected.contactedAt || selected.status === "saving") return;
+    const text = comparable(read(composer));
     if (!text) return;
+    if (pending?.text === text && Date.now() < pending.until) return;
     const before = new Set(Array.from(document.querySelectorAll(outgoing), outgoingKey));
-    pending = { text, before, until: Date.now() + 5000 };
+    pending = { text, before, until: Date.now() + 15000 };
   }
 
   new MutationObserver(() => {
-    if (!selected) return;
-    if (!currentChat()) {
+    if (!selected || selected.left) return;
+    const header = document.querySelector(chatHeader);
+    if (!header) return;
+    if (!sameChat(header)) {
       leaveChat();
       return;
     }
-    if (selected.left || !pending) return;
+    if (!pending) return;
     if (Date.now() > pending.until) {
       pending = null;
       return;
     }
-    if (read(selected.composer)) return;
     for (const bubble of document.querySelectorAll(outgoing)) {
       if (pending.before.has(outgoingKey(bubble))) continue;
-      const texts = bubble.querySelectorAll(".selectable-text");
-      if (!Array.from(texts).some((element) => read(element) === pending.text)) continue;
-      pending = null;
-      saveContact(selected);
+      const texts = bubble.querySelectorAll(messageText);
+      if (!Array.from(texts).some((element) => comparable(read(element)) === pending.text)) continue;
+      saveContact(selected, true);
       break;
     }
-  }).observe(document, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["title"] });
+  }).observe(document, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["title", "data-id"] });
 
   window.addEventListener("keydown", (event) => {
     if (!event.isTrusted || event.key !== "Enter" || event.isComposing || event.shiftKey ||
-        event.ctrlKey || event.metaKey || event.altKey || !selected?.composer.contains(event.target)) return;
+        event.ctrlKey || event.metaKey || event.altKey || !currentChat()?.contains(event.target)) return;
     trackSend();
   }, true);
 
@@ -138,23 +168,39 @@
     if (!event.isTrusted) return;
     interaction += 1;
     if (event.target.closest("#side, #pane-side")) leaveChat();
+    if (sendButton(event.target)) trackSend();
   }, true);
 
   document.addEventListener("click", (event) => {
-    if (!event.isTrusted) return;
-    const button = event.target.closest("#main footer button, #main footer [role='button']");
-    if (button?.querySelector('[data-icon="send"], [data-icon="wds-ic-send-filled"]') ||
-        button?.matches('[aria-label="Send"], [aria-label="Kirim"]')) trackSend();
+    if (event.isTrusted && sendButton(event.target)) trackSend();
   }, true);
+
+  function sendButton(target) {
+    const button = target.closest("#main footer button, #main footer [role='button']");
+    return button?.querySelector('[data-icon="send"], [data-icon="wds-ic-send-filled"]') ||
+      button?.matches('[aria-label="Send" i], [aria-label="Kirim" i]') ||
+      target.closest('#main footer [data-icon="send"], #main footer [data-icon="wds-ic-send-filled"]');
+  }
 
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (message.type === "get-whatsapp-state") reply(state());
     if (message.type === "insert-whatsapp-intro") reply(insertIntro(message.index, message.id));
+    if (message.type === "update-whatsapp-lead-details" && selected?.lead.id === message.id &&
+        selected.lead.origin === message.origin) {
+      for (const field of ["leadType", "getcontactName"]) {
+        if (typeof message[field] === "string") selected.lead[field] = message[field];
+      }
+      reply(state());
+    }
     if (message.type === "choose-whatsapp-lead") {
       chooseLead(message.lead, message.drafts).then(reply);
       return true;
     }
-    if (message.type === "retry-whatsapp-contact" && selected?.status === "error") saveContact(selected);
+    if (message.type === "set-whatsapp-contact" && currentChat() && typeof message.contacted === "boolean" &&
+        selected.lead.id === message.id && selected.lead.origin === message.origin) {
+      saveContact(selected, message.contacted).then(() => reply(state()));
+      return true;
+    }
   });
 
   if (location.pathname === "/send") {

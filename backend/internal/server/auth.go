@@ -173,6 +173,7 @@ func (a *auth) register(mux *http.ServeMux, local bool) {
 		writeJSON(w, http.StatusOK, map[string]bool{
 			"authenticated":  local || a.loggedIn(r) || a.validSession(extensionSession(r), true),
 			"extensionLogin": true,
+			"leadTypes":      true,
 			"loginEnabled":   a.enabled(),
 			"local":          local,
 		})

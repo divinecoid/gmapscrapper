@@ -87,13 +87,35 @@
     <section id="whatsapp-chat" aria-label="Chat terpilih" hidden>
       <strong id="whatsapp-company"></strong>
       <p id="whatsapp-phone" class="muted"></p>
+      <div id="whatsapp-getcontact" hidden>
+        <label for="whatsapp-getcontact-name">Nama Getcontact</label>
+        <input type="text" id="whatsapp-getcontact-name" maxlength="200" aria-describedby="whatsapp-getcontact-result">
+        <p id="whatsapp-getcontact-result" class="muted" role="status" hidden></p>
+      </div>
       <div class="row" id="whatsapp-intros">
         <button type="button" class="secondary">Intro 1</button>
         <button type="button" class="secondary">Intro 2</button>
         <button type="button" class="secondary">Intro 3</button>
       </div>
-      <p id="whatsapp-contact" role="status" hidden></p>
-      <button type="button" id="whatsapp-retry" class="secondary" hidden>Coba simpan lagi</button>
+      <div class="lead-type-controls" role="group" aria-label="Tipe lead">
+        <strong>Tipe lead</strong>
+        <div id="whatsapp-lead-types" class="lead-type-buttons">
+          <button type="button" class="secondary" aria-pressed="false">PENDING</button>
+          <button type="button" class="secondary" aria-pressed="false">COLD</button>
+          <button type="button" class="secondary" aria-pressed="false">WARM</button>
+          <button type="button" class="secondary" aria-pressed="false">HOT</button>
+          <button type="button" class="secondary" aria-pressed="false">CLOSE WON</button>
+          <button type="button" class="secondary" aria-pressed="false">CLOSE LOST</button>
+          <button type="button" class="secondary" aria-pressed="false">INVALID</button>
+        </div>
+        <p id="whatsapp-lead-type-unavailable" class="muted" hidden>Backend perlu diperbarui untuk menyimpan tipe lead.</p>
+        <p id="whatsapp-lead-type-result" class="muted" role="status" hidden></p>
+      </div>
+      <label id="whatsapp-contact-toggle" class="check" hidden>
+        <input type="checkbox" id="whatsapp-contact-checkbox" aria-describedby="whatsapp-contact">
+        Sudah dihubungi
+      </label>
+      <p id="whatsapp-contact" class="muted" role="status" hidden></p>
     </section>
     <p id="whatsapp-feedback" class="muted" role="status"></p>
     <label for="whatsapp-search">Cari kontak</label>

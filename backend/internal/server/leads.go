@@ -103,26 +103,33 @@ func registerLeads(mux *http.ServeMux, db *store.Store) {
 		var req struct {
 			Contacted      *bool   `json:"contacted"`
 			GetcontactName *string `json:"getcontactName"`
+			LeadType       *string `json:"leadType"`
 		}
-		// Satu permintaan mengubah tepat satu hal.
-		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<12)).Decode(&req); err != nil ||
-			(req.Contacted == nil) == (req.GetcontactName == nil) {
-			writeError(w, http.StatusBadRequest,
-				`body harus {"contacted": true atau false} atau {"getcontactName": "..."}`)
+		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<12)).Decode(&req); err != nil {
+			writeError(w, http.StatusBadRequest, "JSON tidak valid")
 			return
 		}
 		var lead scraper.Place
-		if req.Contacted != nil {
+		// Satu permintaan mengubah tepat satu hal.
+		switch {
+		case req.Contacted != nil && req.GetcontactName == nil && req.LeadType == nil:
 			lead, err = db.SetContacted(id, *req.Contacted)
-		} else {
+		case req.Contacted == nil && req.GetcontactName != nil && req.LeadType == nil:
 			name := strings.TrimSpace(*req.GetcontactName)
 			if strings.ContainsRune(name, 0) || utf8.RuneCountInString(name) > maxNameLength {
 				writeError(w, http.StatusBadRequest, "nama Getcontact tidak valid (maks. 200 karakter)")
 				return
 			}
 			lead, err = db.SetGetcontactName(id, name)
+		case req.Contacted == nil && req.GetcontactName == nil && req.LeadType != nil:
+			lead, err = db.SetLeadType(id, *req.LeadType)
+		default:
+			writeError(w, http.StatusBadRequest, "Pilih satu dari contacted, getcontactName, atau leadType.")
+			return
 		}
 		switch {
+		case errors.Is(err, store.ErrInvalid):
+			writeError(w, http.StatusBadRequest, "Tipe lead harus PENDING, COLD, WARM, HOT, CLOSE WON, CLOSE LOST, atau INVALID.")
 		case errors.Is(err, store.ErrNotFound):
 			writeError(w, http.StatusNotFound, err.Error())
 		case err != nil:

@@ -44,6 +44,18 @@ var migrations = []string{
 	`ALTER TABLE places ADD COLUMN IF NOT EXISTS contacted_at TIMESTAMPTZ`,
 	// Diisi manual lewat dashboard.
 	`ALTER TABLE places ADD COLUMN IF NOT EXISTS getcontact_name TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE places ADD COLUMN IF NOT EXISTS lead_type TEXT NOT NULL DEFAULT 'PENDING'`,
+	`DO $$
+	BEGIN
+		IF NOT EXISTS (
+			SELECT 1 FROM pg_constraint
+			WHERE conrelid = 'places'::regclass AND conname = 'places_lead_type_check_v2'
+		) THEN
+			ALTER TABLE places DROP CONSTRAINT IF EXISTS places_lead_type_check,
+				ADD CONSTRAINT places_lead_type_check_v2
+				CHECK (lead_type IN ('PENDING', 'COLD', 'WARM', 'HOT', 'CLOSE WON', 'CLOSE LOST', 'INVALID'));
+		END IF;
+	END $$`,
 	whatsappTemplateSchema,
 	seedWhatsAppTemplates,
 }
@@ -164,9 +176,9 @@ func (s *Store) Insert(p scraper.Place) (saved scraper.Place, inserted bool, err
 		INSERT INTO places (place_key, identity_key, name, address, website, phone, maps_url, created_at, contacted_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		ON CONFLICT DO NOTHING
-		RETURNING id`,
+		RETURNING id, lead_type`,
 		scraper.PlaceKey(p.MapsURL), identity, p.Name, p.Address, p.Website, p.Phone, p.MapsURL,
-		p.CreatedAt, p.ContactedAt).Scan(&p.ID)
+		p.CreatedAt, p.ContactedAt).Scan(&p.ID, &p.LeadType)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, false, nil
 	}
@@ -196,12 +208,12 @@ const phoneType = `CASE
 END`
 
 // columns dan scanPlace harus berurutan sama.
-const columns = `id, name, address, website, phone, maps_url, created_at, contacted_at, getcontact_name, ` + phoneType
+const columns = `id, name, address, website, phone, maps_url, created_at, contacted_at, getcontact_name, lead_type, ` + phoneType
 
 func scanPlace(row interface{ Scan(...any) error }) (scraper.Place, error) {
 	var p scraper.Place
 	err := row.Scan(&p.ID, &p.Name, &p.Address, &p.Website, &p.Phone, &p.MapsURL, &p.CreatedAt, &p.ContactedAt,
-		&p.GetcontactName, &p.PhoneType)
+		&p.GetcontactName, &p.LeadType, &p.PhoneType)
 	p.CreatedAt = p.CreatedAt.UTC()
 	if p.ContactedAt != nil {
 		utc := p.ContactedAt.UTC()
@@ -353,6 +365,23 @@ func (s *Store) SetGetcontactName(id int64, name string) (scraper.Place, error) 
 	p, err := scanPlace(s.db.QueryRowContext(ctx,
 		`UPDATE places SET getcontact_name = $2 WHERE id = $1 RETURNING `+columns,
 		id, strings.TrimSpace(name)))
+	if errors.Is(err, sql.ErrNoRows) {
+		return p, ErrNotFound
+	}
+	return p, err
+}
+
+func (s *Store) SetLeadType(id int64, leadType string) (scraper.Place, error) {
+	switch leadType {
+	case "PENDING", "COLD", "WARM", "HOT", "CLOSE WON", "CLOSE LOST", "INVALID":
+	default:
+		return scraper.Place{}, ErrInvalid
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)
+	defer cancel()
+	p, err := scanPlace(s.db.QueryRowContext(ctx,
+		`UPDATE places SET lead_type = $2 WHERE id = $1 RETURNING `+columns,
+		id, leadType))
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, ErrNotFound
 	}
