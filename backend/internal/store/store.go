@@ -346,14 +346,24 @@ var ErrNotFound = errors.New("data tidak ditemukan")
 // SetContacted menandai lead sudah atau belum dihubungi. Menandai ulang yang
 // sudah dihubungi tidak mengubah waktu pertamanya.
 func (s *Store) SetContacted(id int64, contacted bool) (scraper.Place, error) {
+	return s.updateContact(id, contacted, "")
+}
+
+// CompleteWhatsAppIntro saves both fields together after the final intro.
+func (s *Store) CompleteWhatsAppIntro(id int64) (scraper.Place, error) {
+	return s.updateContact(id, true, "COLD")
+}
+
+func (s *Store) updateContact(id int64, contacted bool, leadType string) (scraper.Place, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)
 	defer cancel()
 	p, err := scanPlace(s.db.QueryRowContext(ctx, `
 		UPDATE places
-		SET contacted_at = CASE WHEN $2::boolean THEN COALESCE(contacted_at, $3::timestamptz) END
+		SET contacted_at = CASE WHEN $2::boolean THEN COALESCE(contacted_at, $3::timestamptz) END,
+			lead_type = COALESCE(NULLIF($4, ''), lead_type)
 		WHERE id = $1
 		RETURNING `+columns,
-		id, contacted, time.Now().UTC().Truncate(time.Second)))
+		id, contacted, time.Now().UTC().Truncate(time.Second), leadType))
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, ErrNotFound
 	}

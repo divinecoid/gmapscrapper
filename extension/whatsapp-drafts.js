@@ -23,7 +23,9 @@
     if (!selected) return null;
     const { lead, status, error, contactedAt, templateId } = selected;
     const ready = Boolean(currentChat());
-    return { lead, status, error, contactedAt, ready, templateId, flagOnly: selected.flagOnly === true };
+    return { lead, status, error, contactedAt, ready, templateId,
+      retryIntro: status !== "saving" && selected.introCompletionPending === true,
+      flagOnly: selected.flagOnly === true };
   }
 
   function announce() {
@@ -91,26 +93,45 @@
     else composer.focus();
     if (read(composer) !== draft) return { error: "Draf belum bisa diisi. Klik kolom WhatsApp lalu coba lagi." };
     selected.placedText = draft;
+    selected.placedIntro = { index };
     return { inserted: true };
   }
 
-  async function saveContact(chat, contacted) {
-    if (chat.status === "saving") return;
-    pending = null;
+  function saveContact(chat, contacted, completeIntro = false) {
+    if (!completeIntro && chat.status === "saving") return Promise.resolve();
+    const previous = chat.contactSave;
+    if (completeIntro) chat.introCompletionPending = true;
     chat.status = "saving";
     announce();
+    const task = (async () => {
+      await previous;
+      await writeContact(chat, contacted, completeIntro);
+      if (chat.contactSave === task) {
+        chat.contactSave = null;
+        chat.status = chat.error ? "error" : "";
+        announce();
+      }
+    })();
+    chat.contactSave = task;
+    return task;
+  }
+
+  async function writeContact(chat, contacted, completeIntro) {
     const result = await chrome.runtime.sendMessage({
-      type: "set-whatsapp-contacted", id: chat.lead.id, origin: chat.lead.origin, contacted,
+      type: "set-whatsapp-contacted", id: chat.lead.id, origin: chat.lead.origin, contacted, completeIntro,
     }).catch((err) => ({ error: err.message }));
     const saved = result && !result.error && Object.hasOwn(result, "contactedAt") &&
-      Boolean(result.contactedAt) === contacted;
-    if (saved) chat.contactedAt = result.contactedAt;
-    chat.status = saved ? "" : "error";
+      Boolean(result.contactedAt) === contacted && (!completeIntro || result.leadType === "COLD");
     chat.error = saved ? "" : result?.error || "Status belum bisa disimpan.";
-    announce();
     if (saved) {
+      chat.contactedAt = result.contactedAt;
+      if (completeIntro) {
+        chat.lead.leadType = result.leadType;
+        chat.introCompletionPending = false;
+      }
       chrome.runtime.sendMessage({
         type: "whatsapp-contact-saved", id: chat.lead.id, origin: chat.lead.origin, contactedAt: chat.contactedAt,
+        leadType: completeIntro ? result.leadType : undefined,
       }).catch(() => {});
     }
   }
@@ -132,12 +153,15 @@
 
   function trackSend() {
     const composer = currentChat();
-    if (!composer || selected.contactedAt || selected.status === "saving") return;
+    if (!composer) return;
+    const { placedIntro } = selected;
+    const completeIntro = placedIntro?.index === 2;
+    if (!completeIntro && (selected.contactedAt || selected.status === "saving")) return;
     const text = comparable(read(composer));
     if (!text) return;
-    if (pending?.text === text && Date.now() < pending.until) return;
+    if (pending?.text === text && pending.completeIntro === completeIntro && Date.now() < pending.until) return;
     const before = new Set(Array.from(document.querySelectorAll(outgoing), outgoingKey));
-    pending = { text, before, until: Date.now() + 15000 };
+    pending = { text, before, completeIntro, placedIntro, until: Date.now() + 15000 };
   }
 
   new MutationObserver(() => {
@@ -157,7 +181,10 @@
       if (pending.before.has(outgoingKey(bubble))) continue;
       const texts = bubble.querySelectorAll(messageText);
       if (!Array.from(texts).some((element) => comparable(read(element)) === pending.text)) continue;
-      saveContact(selected, true);
+      const { completeIntro, placedIntro } = pending;
+      pending = null;
+      if (selected.placedIntro === placedIntro) selected.placedIntro = undefined;
+      saveContact(selected, true, completeIntro);
       break;
     }
   }).observe(document, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["title", "data-id"] });
@@ -166,6 +193,11 @@
     if (!event.isTrusted || event.key !== "Enter" || event.isComposing || event.shiftKey ||
         event.ctrlKey || event.metaKey || event.altKey || !currentChat()?.contains(event.target)) return;
     trackSend();
+  }, true);
+
+  document.addEventListener("input", (event) => {
+    const composer = currentChat();
+    if (composer?.contains(event.target) && !read(composer)) selected.placedIntro = undefined;
   }, true);
 
   document.addEventListener("pointerdown", (event) => {
@@ -207,7 +239,7 @@
       }
       if (message.contactedAt === null || typeof message.contactedAt === "string") {
         selected.contactedAt = selected.lead.contactedAt = message.contactedAt;
-        if (selected.status !== "saving") selected.status = "";
+        if (selected.status !== "saving" && !selected.introCompletionPending) selected.status = "";
       }
       reply(state());
     }
@@ -218,6 +250,12 @@
     if (message.type === "set-whatsapp-contact" && currentChat() && typeof message.contacted === "boolean" &&
         selected.lead.id === message.id && selected.lead.origin === message.origin) {
       saveContact(selected, message.contacted).then(() => reply(state()));
+      return true;
+    }
+    if (message.type === "retry-whatsapp-intro-completion" && currentChat() &&
+        selected.lead.id === message.id && selected.lead.origin === message.origin &&
+        selected.status !== "saving" && selected.introCompletionPending) {
+      saveContact(selected, true, true).then(() => reply(state()));
       return true;
     }
   });

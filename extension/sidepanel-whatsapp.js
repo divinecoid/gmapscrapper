@@ -243,6 +243,7 @@ export function setupCompanion({ api, origin }) {
     contact.textContent = chat?.status === "saving" ? "Menyimpan status kontak…" :
       chat?.status === "error" ? chat.error : "";
     contact.hidden = !contact.textContent;
+    $("whatsapp-retry-intro").hidden = !chat?.ready || !chat.retryIntro;
     $("whatsapp-contact-toggle").hidden = !chat?.ready;
     const checkbox = $("whatsapp-contact-checkbox");
     checkbox.checked = Boolean(contacted);
@@ -602,6 +603,20 @@ export function setupCompanion({ api, origin }) {
       $("whatsapp-feedback").textContent = "Pilih ulang kontak di WA Companion, lalu coba simpan lagi.";
     }
   });
+  $("whatsapp-retry-intro").addEventListener("click", async (event) => {
+    const id = tabId;
+    const lead = chat?.lead;
+    if (!lead || !chat.ready || !chat.retryIntro || loadingChat || id === undefined) return;
+    const button = event.currentTarget;
+    button.disabled = true;
+    const result = await chrome.tabs.sendMessage(id, {
+      type: "retry-whatsapp-intro-completion", id: lead.id, origin: lead.origin,
+    }).catch(() => null);
+    button.disabled = false;
+    if (tabId !== id || chat?.lead.id !== lead.id || chat.lead.origin !== lead.origin) return;
+    if (result?.lead?.id === lead.id && result.lead.origin === lead.origin) renderChat(result);
+    else $("whatsapp-feedback").textContent = "Pilih ulang kontak di WA Companion, lalu coba simpan lagi.";
+  });
   for (const id of ["whatsapp-filter", "whatsapp-type-filter"]) {
     $(id).addEventListener("change", () => {
       page = 1;
@@ -643,7 +658,8 @@ export function setupCompanion({ api, origin }) {
     if (message.type === "whatsapp-state-changed") renderChat(message.state);
     if (message.type === "whatsapp-contact-saved" && message.origin === origin()) {
       contacts = contacts.map((lead) => lead.id === message.id && lead.origin === message.origin
-        ? { ...lead, contactedAt: message.contactedAt } : lead);
+        ? { ...lead, contactedAt: message.contactedAt, leadType: message.leadType ?? lead.leadType } : lead);
+      renderLeadTypes();
       renderContacts();
       loadContacts();
     }

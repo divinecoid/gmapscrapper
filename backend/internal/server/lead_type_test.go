@@ -57,6 +57,46 @@ func TestLeadType(t *testing.T) {
 	}
 }
 
+func TestCompleteWhatsAppIntro(t *testing.T) {
+	b, _ := dashboard(t, testPassword)
+	const path = "/api/leads/1/complete-whatsapp-intro"
+	if got := b.do(http.MethodPost, path, "").Code; got != http.StatusUnauthorized {
+		t.Fatalf("selesaikan intro tanpa login: %d", got)
+	}
+	if got := b.login("admin", testPassword); got != http.StatusOK {
+		t.Fatalf("login: %d", got)
+	}
+	if res := b.do(http.MethodPatch, "/api/leads/1", `{"leadType":"HOT"}`); res.Code != http.StatusOK {
+		t.Fatalf("ubah tipe: %d %s", res.Code, res.Body)
+	}
+	if res := b.do(http.MethodPatch, "/api/leads/1", `{"getcontactName":"Nama uji"}`); res.Code != http.StatusOK {
+		t.Fatalf("ubah Getcontact: %d %s", res.Code, res.Body)
+	}
+	complete := func() scraper.Place {
+		t.Helper()
+		res := b.do(http.MethodPost, path, "")
+		var lead scraper.Place
+		if err := json.Unmarshal(res.Body.Bytes(), &lead); err != nil || res.Code != http.StatusOK ||
+			lead.LeadType != "COLD" || lead.ContactedAt == nil || lead.GetcontactName != "Nama uji" {
+			t.Fatalf("selesaikan intro: %d %s %v", res.Code, res.Body, err)
+		}
+		return lead
+	}
+	first, retry := complete(), complete()
+	if !first.ContactedAt.Equal(*retry.ContactedAt) {
+		t.Fatalf("waktu kontak pertama berubah: %v → %v", first.ContactedAt, retry.ContactedAt)
+	}
+	res := b.do(http.MethodGet, "/api/leads?status=contacted&leadType=COLD", "")
+	var listing struct{ Items []scraper.Place }
+	if err := json.Unmarshal(res.Body.Bytes(), &listing); err != nil || res.Code != http.StatusOK ||
+		len(listing.Items) != 1 || listing.Items[0].ID != first.ID {
+		t.Fatalf("lead belum masuk filter COLD dan sudah dihubungi: %d %s %v", res.Code, res.Body, err)
+	}
+	if res := b.do(http.MethodPost, "/api/leads/999/complete-whatsapp-intro", ""); res.Code != http.StatusNotFound {
+		t.Fatalf("selesaikan intro lead yang hilang: %d %s", res.Code, res.Body)
+	}
+}
+
 func TestLeadTypeFilter(t *testing.T) {
 	b, manager := dashboard(t, testPassword)
 	if got := b.login("admin", testPassword); got != http.StatusOK {

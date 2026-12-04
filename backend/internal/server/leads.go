@@ -144,6 +144,23 @@ func registerLeads(mux *http.ServeMux, db *store.Store) {
 		}
 	})
 
+	mux.HandleFunc("POST /api/leads/{id}/complete-whatsapp-intro", func(w http.ResponseWriter, r *http.Request) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil || id < 1 {
+			writeError(w, http.StatusNotFound, store.ErrNotFound.Error())
+			return
+		}
+		lead, err := db.CompleteWhatsAppIntro(id)
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			writeError(w, http.StatusNotFound, err.Error())
+		case err != nil:
+			fail(w, err)
+		default:
+			writeJSON(w, http.StatusOK, lead)
+		}
+	})
+
 	// Export sesuai saringan yang sedang dipakai.
 	mux.HandleFunc("GET /api/leads/export", func(w http.ResponseWriter, r *http.Request) {
 		filter, err := leadFilter(r)
