@@ -25,6 +25,44 @@ function showError(message) {
 
 // ---------- Pengaturan ----------
 
+const appearance = $("appearance");
+const systemDark = matchMedia("(prefers-color-scheme: dark)");
+const appearanceOptions = new Set(["system", "light", "dark"]);
+let appearanceChanged = false;
+
+function applyAppearance() {
+  document.documentElement.dataset.theme = appearance.value === "system"
+    ? (systemDark.matches ? "dark" : "light")
+    : appearance.value;
+}
+
+function appearanceStatus(text) {
+  const status = $("appearance-status");
+  status.textContent = text;
+  status.hidden = !text;
+}
+
+applyAppearance();
+systemDark.addEventListener("change", applyAppearance);
+chrome.storage.local.get("appearance").then((saved) => {
+  if (!appearanceChanged && appearanceOptions.has(saved.appearance)) {
+    appearance.value = saved.appearance;
+    applyAppearance();
+  }
+}).catch(() => appearanceStatus("Pengaturan tampilan belum bisa dimuat."));
+
+appearance.addEventListener("change", async () => {
+  appearanceChanged = true;
+  const value = appearance.value;
+  applyAppearance();
+  appearanceStatus("");
+  try {
+    await chrome.storage.local.set({ appearance: value });
+  } catch {
+    if (appearance.value === value) appearanceStatus("Pilihan tampilan belum bisa disimpan.");
+  }
+});
+
 async function loadSettings() {
   const { settings } = await chrome.storage.local.get("settings");
   if (!settings) return;

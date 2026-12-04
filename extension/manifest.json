@@ -1,9 +1,15 @@
 {
   "manifest_version": 3,
   "name": "DIVINE Leads Generator",
-  "version": "2.10.0",
+  "version": "2.11.0",
   "description": "Kumpulkan lead dari Google Maps dan siapkan draf pesan WhatsApp dari dashboard.",
   "minimum_chrome_version": "116",
+  "icons": {
+    "16": "icons/divine-16.png",
+    "32": "icons/divine-32.png",
+    "48": "icons/divine-48.png",
+    "128": "icons/divine-128.png"
+  },
   "permissions": ["sidePanel", "storage"],
   "host_permissions": [
     "http://127.0.0.1/*",
@@ -29,7 +35,12 @@
     }
   ],
   "action": {
-    "default_title": "Buka DIVINE Leads Generator"
+    "default_title": "Buka DIVINE Leads Generator",
+    "default_icon": {
+      "16": "icons/divine-16.png",
+      "24": "icons/divine-24.png",
+      "32": "icons/divine-32.png"
+    }
   },
   "side_panel": {
     "default_path": "sidepanel.html"

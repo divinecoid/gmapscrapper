@@ -4,11 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>DIVINE Leads Generator</title>
+  <link rel="icon" href="icons/divine-32.png" type="image/png">
   <link rel="stylesheet" href="sidepanel.css">
 </head>
 <body>
   <header>
-    <h1>DIVINE Leads Generator</h1>
+    <h1><img src="icons/divine-24.png" srcset="icons/divine-48.png 2x" width="24" height="24" alt="">DIVINE Leads Generator</h1>
     <span id="server-status" class="badge">Mengecek…</span>
   </header>
 
@@ -31,6 +32,7 @@
   <nav class="panel-tabs" aria-label="Fitur ekstensi">
     <button type="button" id="scraper-tab" class="secondary" aria-controls="scraper" aria-pressed="true">Scraper</button>
     <button type="button" id="whatsapp-tab" class="secondary" aria-controls="whatsapp" aria-pressed="false" disabled>WA Companion</button>
+    <button type="button" id="settings-tab" class="secondary" aria-controls="settings-panel" aria-pressed="false">Pengaturan</button>
   </nav>
 
   <div id="scraper" hidden>
@@ -81,9 +83,21 @@
     <input id="import-file" type="file" accept=".csv,text/csv" multiple hidden>
     <p id="import-result" class="muted" role="status" hidden></p>
   </section>
+  <section id="job" hidden>
+    <p id="message" aria-live="polite"></p>
+    <progress id="progress" max="1" value="0"></progress>
+    <p id="counts" class="muted"></p>
+    <ul id="warnings" class="error"></ul>
+    <div class="row">
+      <button type="button" id="export-xlsx" class="secondary">Excel (data baru)</button>
+      <button type="button" id="export-csv" class="secondary">CSV (data baru)</button>
+    </div>
+    <ol id="results"></ol>
+  </section>
   </div>
 
   <div id="whatsapp" hidden>
+    <p id="whatsapp-connection" class="muted" role="status" hidden></p>
     <label for="whatsapp-template">Template chat</label>
     <select id="whatsapp-template" aria-describedby="whatsapp-template-status">
       <option value="">Pilih template…</option>
@@ -155,17 +169,15 @@
     </div>
   </div>
 
-  <section id="job" hidden>
-    <p id="message" aria-live="polite"></p>
-    <progress id="progress" max="1" value="0"></progress>
-    <p id="counts" class="muted"></p>
-    <ul id="warnings" class="error"></ul>
-    <div class="row">
-      <button type="button" id="export-xlsx" class="secondary">Excel (data baru)</button>
-      <button type="button" id="export-csv" class="secondary">CSV (data baru)</button>
-    </div>
-    <ol id="results"></ol>
-  </section>
+  <div id="settings-panel" hidden>
+    <label for="appearance">Tampilan</label>
+    <select id="appearance" aria-describedby="appearance-status">
+      <option value="system">Ikuti sistem</option>
+      <option value="light">Terang</option>
+      <option value="dark">Gelap</option>
+    </select>
+    <p id="appearance-status" class="error" role="status" hidden></p>
+  </div>
 
   <script type="module" src="sidepanel.js"></script>
 </body>
