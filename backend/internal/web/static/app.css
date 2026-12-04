@@ -69,6 +69,8 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 .dashboard-nav button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
 .template-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
 .template-heading h2, .template-form h3 { margin: 0; }
+.template-default { display: grid; gap: 4px; max-width: 340px; margin-bottom: 16px; }
+.template-default label { font-weight: 600; }
 .template-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 16px; align-items: start; }
 .template-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .template-list button { width: 100%; text-align: left; overflow-wrap: anywhere; }
@@ -76,7 +78,8 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 .template-form { padding: 16px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; }
 .template-form label { display: block; margin: 12px 0 4px; font-weight: 600; }
 .template-form textarea { resize: vertical; }
-.template-form .actions { margin-top: 12px; }
+.template-form .actions { flex-wrap: wrap; margin-top: 12px; }
+.template-form .danger { color: var(--danger); border-color: var(--danger); }
 
 @media (max-width: 700px) {
   .template-layout { grid-template-columns: minmax(0, 1fr); }

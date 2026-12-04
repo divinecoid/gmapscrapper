@@ -58,6 +58,7 @@ var migrations = []string{
 		END IF;
 	END $$`,
 	whatsappTemplateSchema,
+	whatsappTemplateDefaultSchema,
 	seedWhatsAppTemplates,
 }
 

@@ -94,6 +94,12 @@
       </div>
       <p id="template-notice" class="notice" role="status" hidden></p>
       <p id="template-error" class="error" role="alert" hidden></p>
+      <div class="template-default">
+        <label for="template-default">Template default WA Companion</label>
+        <select id="template-default" disabled>
+          <option value="">Tanpa template default</option>
+        </select>
+      </div>
       <div class="template-layout">
         <ul id="template-list" class="template-list" aria-label="Template tersimpan"></ul>
         <form id="template-form" class="template-form" hidden>
@@ -110,6 +116,7 @@
           <div class="actions">
             <button type="submit" id="template-save">Simpan</button>
             <button type="button" id="template-cancel" class="secondary">Batal</button>
+            <button type="button" id="template-delete" class="secondary danger" hidden>Hapus template</button>
           </div>
         </form>
       </div>

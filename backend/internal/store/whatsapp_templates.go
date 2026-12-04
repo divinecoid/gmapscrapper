@@ -13,6 +13,17 @@ type WhatsAppTemplate struct {
 	Intros [3]string `json:"intros"`
 }
 
+type WhatsAppTemplateList struct {
+	Templates         []WhatsAppTemplate `json:"templates"`
+	DefaultTemplateID *int64             `json:"defaultTemplateId"`
+}
+
+const whatsappTemplateDefaultSchema = `
+CREATE TABLE IF NOT EXISTS whatsapp_template_default (
+	singleton BOOLEAN PRIMARY KEY CHECK (singleton),
+	template_id BIGINT REFERENCES whatsapp_templates(id) ON DELETE SET NULL
+)`
+
 const whatsappTemplateSchema = `
 CREATE TABLE IF NOT EXISTS whatsapp_templates (
 	id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -23,6 +34,11 @@ CREATE TABLE IF NOT EXISTS whatsapp_templates (
 )`
 
 const seedWhatsAppTemplates = `
+WITH initialized AS (
+	INSERT INTO whatsapp_template_default (singleton) VALUES (TRUE)
+	ON CONFLICT (singleton) DO NOTHING
+	RETURNING singleton
+)
 INSERT INTO whatsapp_templates (name, intro_1, intro_2, intro_3)
 SELECT * FROM (VALUES
 	('Perkenalan umum',
@@ -42,28 +58,57 @@ SELECT * FROM (VALUES
 	 'Kami bantu tim memilih proses yang cocok dibantu AI, lalu menghubungkannya ke sistem kerja yang sudah dipakai.',
 	 'Kalau <COMPANY> sedang mengeksplorasi AI, ada proses tertentu yang ingin dicoba terlebih dahulu?')
 ) AS defaults (name, intro_1, intro_2, intro_3)
-WHERE NOT EXISTS (SELECT 1 FROM whatsapp_templates)
+WHERE EXISTS (SELECT 1 FROM initialized) AND NOT EXISTS (SELECT 1 FROM whatsapp_templates)
 ON CONFLICT (name) DO NOTHING`
 
-func (s *Store) WhatsAppTemplates() ([]WhatsAppTemplate, error) {
+func (s *Store) WhatsAppTemplates() (WhatsAppTemplateList, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)
 	defer cancel()
 
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, intro_1, intro_2, intro_3 FROM whatsapp_templates ORDER BY id`)
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT t.id, t.name, t.intro_1, t.intro_2, t.intro_3, d.template_id IS NOT NULL
+		FROM whatsapp_templates t LEFT JOIN whatsapp_template_default d ON d.template_id = t.id
+		ORDER BY t.id`)
 	if err != nil {
-		return nil, err
+		return WhatsAppTemplateList{}, err
 	}
 	defer rows.Close()
 
-	templates := []WhatsAppTemplate{}
+	result := WhatsAppTemplateList{Templates: []WhatsAppTemplate{}}
 	for rows.Next() {
 		var t WhatsAppTemplate
-		if err := rows.Scan(&t.ID, &t.Name, &t.Intros[0], &t.Intros[1], &t.Intros[2]); err != nil {
-			return nil, err
+		var isDefault bool
+		if err := rows.Scan(&t.ID, &t.Name, &t.Intros[0], &t.Intros[1], &t.Intros[2], &isDefault); err != nil {
+			return WhatsAppTemplateList{}, err
 		}
-		templates = append(templates, t)
+		if isDefault {
+			result.DefaultTemplateID = &t.ID
+		}
+		result.Templates = append(result.Templates, t)
 	}
-	return templates, rows.Err()
+	return result, rows.Err()
+}
+
+func (s *Store) SetDefaultWhatsAppTemplate(id *int64) error {
+	ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)
+	defer cancel()
+
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO whatsapp_template_default (singleton, template_id) VALUES (TRUE, $1)
+		ON CONFLICT (singleton) DO UPDATE SET template_id = EXCLUDED.template_id`, id)
+	return err
+}
+
+func (s *Store) DeleteWhatsAppTemplate(id int64) error {
+	ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)
+	defer cancel()
+
+	var deletedID int64
+	err := s.db.QueryRowContext(ctx, `DELETE FROM whatsapp_templates WHERE id = $1 RETURNING id`, id).Scan(&deletedID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	return err
 }
 
 func (s *Store) SaveWhatsAppTemplate(t WhatsAppTemplate) (WhatsAppTemplate, error) {

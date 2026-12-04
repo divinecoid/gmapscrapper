@@ -17,6 +17,8 @@ let templateID = null;
 let templates = [];
 let templateSeq = 0;
 let templateSaving = false;
+let defaultTemplateID = "";
+let defaultTemplateSaving = false;
 
 async function api(path, options) {
   const res = await fetch(path, { cache: "no-store", ...options });
@@ -50,6 +52,8 @@ function showLogin(text) {
   renderRows([]); // data tidak boleh tertinggal di halaman
   ++templateSeq;
   templates = [];
+  defaultTemplateID = "";
+  renderDefaultTemplate();
   closeTemplateForm();
   message("template-error", "");
   message("template-notice", "");
@@ -421,7 +425,22 @@ function showDashboardPage(showTemplates) {
   else load();
 }
 
+function renderDefaultTemplate() {
+  const select = $("template-default");
+  select.replaceChildren(new Option("Tanpa template default", ""), ...templates.map((template) =>
+    new Option(template.name, String(template.id))));
+  select.value = defaultTemplateID;
+  select.disabled = defaultTemplateSaving || templateSaving || !templates.length;
+}
+
 function renderTemplates() {
+  if (!templates.length) {
+    const empty = document.createElement("li");
+    empty.className = "muted";
+    empty.textContent = "Belum ada template.";
+    $("template-list").replaceChildren(empty);
+    return;
+  }
   $("template-list").replaceChildren(...templates.map((template) => {
     const row = document.createElement("li");
     const button = document.createElement("button");
@@ -443,9 +462,31 @@ async function loadTemplates() {
     const data = await (await api("/api/whatsapp-templates")).json();
     if (seq !== templateSeq) return;
     templates = data.templates;
+    if (!defaultTemplateSaving) defaultTemplateID = String(data.defaultTemplateId ?? "");
+    renderDefaultTemplate();
     renderTemplates();
   } catch (err) {
     if (seq === templateSeq) message("template-error", err.message);
+  }
+}
+
+async function saveDefaultTemplate() {
+  if (defaultTemplateSaving || templateSaving) return;
+  const select = $("template-default");
+  const templateId = select.value === "" ? null : Number(select.value);
+  defaultTemplateSaving = true;
+  select.disabled = true;
+  message("template-error", "");
+  message("template-notice", "");
+  try {
+    const saved = await (await api("/api/whatsapp-templates/default", json("PATCH", { templateId }))).json();
+    defaultTemplateID = String(saved.defaultTemplateId ?? "");
+    message("template-notice", "Pilihan template default disimpan.");
+  } catch (err) {
+    message("template-error", err.message);
+  } finally {
+    defaultTemplateSaving = false;
+    renderDefaultTemplate();
   }
 }
 
@@ -453,6 +494,7 @@ function openTemplateForm(template) {
   if (templateSaving) return;
   templateID = template?.id ?? null;
   $("template-form-title").textContent = template ? "Edit template" : "Tambah template";
+  $("template-delete").hidden = !template;
   $("template-name").value = template?.name || "";
   introFields.forEach((id, i) => { $(id).value = template?.intros[i] || ""; });
   $("template-form").hidden = false;
@@ -469,11 +511,16 @@ function closeTemplateForm() {
   renderTemplates();
 }
 
+function setTemplateSaving(active) {
+  templateSaving = active;
+  for (const id of ["template-save", "template-cancel", "template-delete"]) $(id).disabled = active;
+  $("template-default").disabled = active || defaultTemplateSaving || !templates.length;
+}
+
 async function saveTemplate(event) {
   event.preventDefault();
   if (templateSaving) return;
-  templateSaving = true;
-  $("template-save").disabled = $("template-cancel").disabled = true;
+  setTemplateSaving(true);
   message("template-error", "");
   message("template-notice", "");
   const editing = templateID !== null;
@@ -491,8 +538,33 @@ async function saveTemplate(event) {
   } catch (err) {
     if (!$("app").hidden) message("template-error", err.message);
   } finally {
-    templateSaving = false;
-    $("template-save").disabled = $("template-cancel").disabled = false;
+    setTemplateSaving(false);
+  }
+}
+
+async function deleteTemplate() {
+  if (templateSaving || defaultTemplateSaving) return;
+  const template = templates.find((item) => item.id === templateID);
+  if (!template) return;
+  const clearsDefault = String(template.id) === defaultTemplateID;
+  const detail = clearsDefault ? " Pilihan default WA Companion juga akan dikosongkan." : "";
+  if (!window.confirm(`Hapus template “${template.name}” secara permanen?${detail}`)) return;
+  setTemplateSaving(true);
+  message("template-error", "");
+  message("template-notice", "");
+  try {
+    await api("/api/whatsapp-templates/" + template.id, { method: "DELETE" });
+    if ($("app").hidden) return;
+    templates = templates.filter((item) => item.id !== template.id);
+    if (clearsDefault) defaultTemplateID = "";
+    closeTemplateForm();
+    message("template-notice", "Template dihapus.");
+    await loadTemplates();
+  } catch (err) {
+    if (!$("app").hidden) message("template-error", err.message);
+  } finally {
+    setTemplateSaving(false);
+    renderDefaultTemplate();
   }
 }
 
@@ -503,8 +575,10 @@ $("logout").addEventListener("click", logout);
 $("leads-menu").addEventListener("click", () => showDashboardPage(false));
 $("templates-menu").addEventListener("click", () => showDashboardPage(true));
 $("template-new").addEventListener("click", () => openTemplateForm());
+$("template-default").addEventListener("change", saveDefaultTemplate);
 $("template-form").addEventListener("submit", saveTemplate);
 $("template-cancel").addEventListener("click", closeTemplateForm);
+$("template-delete").addEventListener("click", deleteTemplate);
 $("refresh").addEventListener("click", load);
 // Dua kelompok tombol saringan: status kontak dan jenis nomor.
 for (const key of ["status", "phone"]) {
