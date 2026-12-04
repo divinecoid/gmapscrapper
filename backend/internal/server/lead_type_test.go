@@ -30,7 +30,7 @@ func TestLeadType(t *testing.T) {
 	if lead := current(); lead.LeadType != "PENDING" || lead.ContactedAt != nil {
 		t.Fatalf("lead baru: %+v", lead)
 	}
-	for _, leadType := range []string{"COLD", "WARM", "HOT", "CLOSE WON", "CLOSE LOST", "INVALID", "PENDING"} {
+	for _, leadType := range []string{"COLD", "WARM", "HOT", "CLOSE WON", "CLOSE LOST", "INVALID", "DO NOT CONTACT", "PENDING"} {
 		body, _ := json.Marshal(map[string]string{"leadType": leadType})
 		res := b.do(http.MethodPatch, path, string(body))
 		var updated scraper.Place
@@ -88,6 +88,7 @@ func TestLeadTypeFilter(t *testing.T) {
 	add(52, "WARM", false)
 	add(53, "INVALID", false)
 	add(54, "CLOSE WON", true)
+	add(55, "DO NOT CONTACT", false)
 
 	for _, test := range []struct {
 		query, leadType string
@@ -101,6 +102,7 @@ func TestLeadTypeFilter(t *testing.T) {
 		{"status=new&leadType=INVALID&q=Uji+filter+53", "INVALID", false, 1, 1},
 		{"status=contacted&leadType=INVALID", "INVALID", true, 0, 0},
 		{"status=contacted&leadType=CLOSE+WON", "CLOSE WON", true, 1, 1},
+		{"status=new&leadType=DO+NOT+CONTACT", "DO NOT CONTACT", false, 1, 1},
 	} {
 		t.Run(test.query, func(t *testing.T) {
 			res := b.do(http.MethodGet, "/api/leads?phone=mobile&"+test.query, "")

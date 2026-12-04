@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "DIVINE Leads Generator",
-  "version": "2.6.0",
+  "version": "2.9.0",
   "description": "Kumpulkan lead dari Google Maps dan siapkan draf pesan WhatsApp dari dashboard.",
   "minimum_chrome_version": "116",
   "permissions": ["sidePanel", "storage"],

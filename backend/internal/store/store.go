@@ -49,11 +49,12 @@ var migrations = []string{
 	BEGIN
 		IF NOT EXISTS (
 			SELECT 1 FROM pg_constraint
-			WHERE conrelid = 'places'::regclass AND conname = 'places_lead_type_check_v2'
+			WHERE conrelid = 'places'::regclass AND conname = 'places_lead_type_check_v3'
 		) THEN
 			ALTER TABLE places DROP CONSTRAINT IF EXISTS places_lead_type_check,
-				ADD CONSTRAINT places_lead_type_check_v2
-				CHECK (lead_type IN ('PENDING', 'COLD', 'WARM', 'HOT', 'CLOSE WON', 'CLOSE LOST', 'INVALID'));
+				DROP CONSTRAINT IF EXISTS places_lead_type_check_v2,
+				ADD CONSTRAINT places_lead_type_check_v3
+				CHECK (lead_type IN ('PENDING', 'COLD', 'WARM', 'HOT', 'CLOSE WON', 'CLOSE LOST', 'INVALID', 'DO NOT CONTACT'));
 		END IF;
 	END $$`,
 	whatsappTemplateSchema,
@@ -375,7 +376,7 @@ func (s *Store) SetGetcontactName(id int64, name string) (scraper.Place, error) 
 
 func ValidLeadType(leadType string) bool {
 	switch leadType {
-	case "PENDING", "COLD", "WARM", "HOT", "CLOSE WON", "CLOSE LOST", "INVALID":
+	case "PENDING", "COLD", "WARM", "HOT", "CLOSE WON", "CLOSE LOST", "INVALID", "DO NOT CONTACT":
 		return true
 	default:
 		return false

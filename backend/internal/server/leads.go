@@ -134,7 +134,7 @@ func registerLeads(mux *http.ServeMux, db *store.Store) {
 		}
 		switch {
 		case errors.Is(err, store.ErrInvalid):
-			writeError(w, http.StatusBadRequest, "Tipe lead harus PENDING, COLD, WARM, HOT, CLOSE WON, CLOSE LOST, atau INVALID.")
+			writeError(w, http.StatusBadRequest, "Tipe lead harus PENDING, COLD, WARM, HOT, CLOSE WON, CLOSE LOST, INVALID, atau DO NOT CONTACT.")
 		case errors.Is(err, store.ErrNotFound):
 			writeError(w, http.StatusNotFound, err.Error())
 		case err != nil:

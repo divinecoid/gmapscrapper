@@ -41,6 +41,7 @@ h1 { font-size: 16px; margin: 0; }
 .panel-tabs button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--card); }
 .login-submit, #logout { margin-top: 10px; }
 #whatsapp-chat { margin-top: 0; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); }
+#whatsapp-template { margin-bottom: 10px; }
 #whatsapp-feedback { margin-top: 8px; }
 #whatsapp-contact { margin: 8px 0 0; }
 #whatsapp-contact-checkbox { accent-color: var(--accent); }

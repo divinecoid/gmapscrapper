@@ -84,6 +84,11 @@
   </div>
 
   <div id="whatsapp" hidden>
+    <label for="whatsapp-template">Template chat</label>
+    <select id="whatsapp-template" aria-describedby="whatsapp-template-status">
+      <option value="">Pilih template…</option>
+    </select>
+    <p id="whatsapp-template-status" class="muted" role="status" hidden></p>
     <section id="whatsapp-chat" aria-label="Chat terpilih" hidden>
       <strong id="whatsapp-company"></strong>
       <p id="whatsapp-phone" class="muted"></p>
@@ -93,9 +98,9 @@
         <p id="whatsapp-getcontact-result" class="muted" role="status" hidden></p>
       </div>
       <div class="row" id="whatsapp-intros">
-        <button type="button" class="secondary">Intro 1</button>
-        <button type="button" class="secondary">Intro 2</button>
-        <button type="button" class="secondary">Intro 3</button>
+        <button type="button" class="secondary">Pesan 1</button>
+        <button type="button" class="secondary">Pesan 2</button>
+        <button type="button" class="secondary">Pesan 3</button>
       </div>
       <div class="lead-type-controls" role="group" aria-label="Tipe lead">
         <strong>Tipe lead</strong>
@@ -107,6 +112,7 @@
           <button type="button" class="secondary" aria-pressed="false">CLOSE WON</button>
           <button type="button" class="secondary" aria-pressed="false">CLOSE LOST</button>
           <button type="button" class="secondary" aria-pressed="false">INVALID</button>
+          <button type="button" class="secondary" aria-pressed="false">DO NOT CONTACT</button>
         </div>
         <p id="whatsapp-lead-type-unavailable" class="muted" hidden>Backend perlu diperbarui untuk menyimpan tipe lead.</p>
         <p id="whatsapp-lead-type-result" class="muted" role="status" hidden></p>
@@ -137,6 +143,7 @@
         <option value="CLOSE WON">CLOSE WON</option>
         <option value="CLOSE LOST">CLOSE LOST</option>
         <option value="INVALID">INVALID</option>
+        <option value="DO NOT CONTACT">DO NOT CONTACT</option>
       </select>
     </div>
     <p id="whatsapp-list-status" class="muted" role="status"></p>

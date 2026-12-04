@@ -21,15 +21,3 @@ document.addEventListener("click", async (event) => {
   }
   window.open(url.href, "_blank", "noopener,noreferrer");
 });
-
-async function dashboardDrafts(id) {
-  const url = new URL(`/api/leads/${id}/whatsapp-drafts`, location.origin);
-  const response = await fetch(url.href, { credentials: "same-origin", cache: "no-store", redirect: "error" });
-  return response.ok ? response.json() : null;
-}
-
-chrome.runtime.onMessage.addListener((message, _sender, reply) => {
-  if (message.type !== "get-dashboard-whatsapp-drafts" || !Number.isSafeInteger(message.id) || message.id < 1) return;
-  dashboardDrafts(message.id).then(reply, () => reply(null));
-  return true;
-});

@@ -103,7 +103,8 @@ func TestMigrateOldTable(t *testing.T) {
 		`INSERT INTO places (place_key, name, address, website, phone, maps_url, created_at)
 		 VALUES ('k', 'Lama', '', '', '', 'u', now())`,
 		`ALTER TABLE places ADD COLUMN lead_type TEXT NOT NULL DEFAULT 'PENDING'
-			CHECK (lead_type IN ('PENDING', 'COLD', 'WARM', 'HOT', 'CLOSE WON', 'CLOSE LOST'))`,
+			CONSTRAINT places_lead_type_check_v2
+			CHECK (lead_type IN ('PENDING', 'COLD', 'WARM', 'HOT', 'CLOSE WON', 'CLOSE LOST', 'INVALID'))`,
 		`UPDATE places SET lead_type = 'HOT'`,
 	} {
 		if _, err := db.Exec(q); err != nil {
@@ -122,7 +123,7 @@ func TestMigrateOldTable(t *testing.T) {
 		if err != nil || len(all) != 1 || all[0].Name != "Lama" || all[0].ContactedAt != nil {
 			t.Fatalf("%+v %v", all, err)
 		}
-		if want := [2]string{"HOT", "INVALID"}[run]; all[0].LeadType != want {
+		if want := [2]string{"HOT", "DO NOT CONTACT"}[run]; all[0].LeadType != want {
 			t.Fatalf("tipe dari tabel versi lama: %q, ingin %q", all[0].LeadType, want)
 		}
 		// Putaran kedua memastikan migrasi ulang tidak menghapus isinya.
@@ -130,8 +131,8 @@ func TestMigrateOldTable(t *testing.T) {
 		if err != nil || saved.GetcontactName != "Budi" {
 			t.Fatalf("%+v %v", saved, err)
 		}
-		if saved, err := s.SetLeadType(all[0].ID, "INVALID"); err != nil || saved.LeadType != "INVALID" {
-			t.Fatalf("ubah lead lama ke INVALID: %+v %v", saved, err)
+		if saved, err := s.SetLeadType(all[0].ID, "DO NOT CONTACT"); err != nil || saved.LeadType != "DO NOT CONTACT" {
+			t.Fatalf("ubah lead lama ke DO NOT CONTACT: %+v %v", saved, err)
 		}
 		s.Close()
 	}

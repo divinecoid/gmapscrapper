@@ -5,8 +5,6 @@ chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(consol
 
 const whatsapp = "https://web.whatsapp.com";
 const launchKey = (tabId) => "whatsapp-launch:" + tabId;
-const validDrafts = (drafts) => Array.isArray(drafts) && drafts.length === 3 &&
-  drafts.every((draft) => typeof draft === "string" && draft.trim());
 
 function dashboard(url) {
   return url.origin === defaultServer ||
@@ -14,25 +12,12 @@ function dashboard(url) {
 }
 
 async function launchChat(lead, sender, origin) {
-  let { drafts } = await chrome.tabs.sendMessage(sender.tab.id, {
-    type: "get-dashboard-whatsapp-drafts", id: lead.id,
-  }, { frameId: 0 }).catch(() => null) || {};
-  if (!validDrafts(drafts)) {
-    const response = await request(origin, `/api/leads/${lead.id}/whatsapp-drafts`)
-      .then((res) => res.json()).catch(() => null);
-    drafts = response?.drafts;
-  }
-  if (!validDrafts(drafts)) {
-    await chrome.tabs.create({ windowId: sender.tab.windowId, url: "https://wa.me/" + lead.phone });
-    return { opened: true };
-  }
-
   const tab = await chrome.tabs.create({ windowId: sender.tab.windowId, url: "about:blank" });
   const key = launchKey(tab.id);
   try {
     const url = new URL("/send", whatsapp);
-    url.search = new URLSearchParams({ phone: lead.phone, text: drafts[0] });
-    await chrome.storage.session.set({ [key]: { ...lead, origin, drafts } });
+    url.searchParams.set("phone", lead.phone);
+    await chrome.storage.session.set({ [key]: { ...lead, origin } });
     await chrome.tabs.update(tab.id, { url: url.href });
     return { opened: true };
   } catch (error) {
@@ -44,7 +29,7 @@ async function launchChat(lead, sender, origin) {
 async function claimLaunch(tabId, url) {
   const key = launchKey(tabId);
   const { [key]: lead } = await chrome.storage.session.get(key);
-  if (!lead?.drafts || lead.phone !== url.searchParams.get("phone") || url.searchParams.get("text") !== lead.drafts[0]) return null;
+  if (!lead || lead.phone !== url.searchParams.get("phone")) return null;
   await chrome.storage.session.remove(key);
   return lead;
 }

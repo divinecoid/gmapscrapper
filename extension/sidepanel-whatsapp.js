@@ -9,6 +9,7 @@ export function setupCompanion({ api, origin }) {
   const introButtons = Array.from($("whatsapp-intros").querySelectorAll("button"));
   const leadTypeButtons = Array.from($("whatsapp-lead-types").querySelectorAll("button"));
   const getcontactInput = $("whatsapp-getcontact-name");
+  const templateSelect = $("whatsapp-template");
   const getcontactEdits = new Map();
   const contactCards = new Map();
   const pendingFields = new Set();
@@ -19,6 +20,9 @@ export function setupCompanion({ api, origin }) {
   let tabId;
   let chat;
   let loadingChat = false;
+  let changingTemplate = false;
+  let templateVersion = 0;
+  let templateChoice = "";
   let savingLeadType = false;
   let tabVersion = 0;
   let listVersion = 0;
@@ -44,6 +48,90 @@ export function setupCompanion({ api, origin }) {
     $("whatsapp-tab").disabled = tabId === undefined;
     $("scraper").hidden = !accessible || showCompanion;
     $("whatsapp").hidden = !accessible || !showCompanion;
+  }
+
+  function templateStatus(text) {
+    const status = $("whatsapp-template-status");
+    status.textContent = text;
+    status.hidden = !text;
+  }
+
+  function renderTemplateControl() {
+    templateSelect.disabled = !accessible || loadingChat || changingTemplate;
+    templateSelect.value = templateChoice;
+  }
+
+  async function loadTemplates() {
+    if (!accessible || !showCompanion || tabId === undefined) return;
+    const version = ++templateVersion;
+    const server = origin();
+    try {
+      const { templates } = await (await api("/api/whatsapp-templates")).json();
+      if (version !== templateVersion || !accessible || origin() !== server) return;
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = "Pilih template…";
+      const choices = templates.map((template) => {
+        const option = document.createElement("option");
+        option.value = String(template.id);
+        option.textContent = template.name;
+        return option;
+      });
+      templateSelect.replaceChildren(placeholder, ...choices);
+      if (templateChoice && !choices.some((option) => option.value === templateChoice)) templateChoice = "";
+      renderTemplateControl();
+      if (!changingTemplate) templateStatus("");
+    } catch (error) {
+      if (version === templateVersion) templateStatus("Daftar template belum bisa dimuat. " + error.message);
+    }
+  }
+
+  async function readDrafts(lead, templateId) {
+    if (!templateId) return [];
+    const { templates } = await (await api("/api/whatsapp-templates")).json();
+    const template = templates.find((item) => String(item.id) === templateId);
+    if (!template) throw new Error("Template pilihan sudah tidak tersedia.");
+    return template.intros.map((intro) => intro.replaceAll("<COMPANY>", () => lead.name.trim()));
+  }
+
+  async function changeTemplate() {
+    if (!accessible || loadingChat || changingTemplate) return;
+    const templateId = templateSelect.value;
+    if (!chat?.ready) {
+      templateChoice = templateId;
+      templateStatus("");
+      return;
+    }
+    const lead = chat.lead;
+    const id = tabId;
+    const stillSelected = () => tabId === id && chat?.ready && leadKey(chat.lead) === leadKey(lead);
+    changingTemplate = true;
+    templateChoice = templateId;
+    renderChat(chat);
+    try {
+      const drafts = await readDrafts(lead, templateId);
+      if (!stillSelected()) return;
+      const result = await chrome.tabs.sendMessage(id, {
+        type: "set-whatsapp-template", id: lead.id, origin: lead.origin, drafts, templateId,
+      });
+      if (!stillSelected()) return;
+      if (!result?.updated) throw new Error(result?.error || "Pilih ulang kontak di WA Companion.");
+      chat.templateId = templateId;
+      templateStatus("");
+      $("whatsapp-feedback").textContent = templateInstructions(templateId);
+    } catch (error) {
+      if (stillSelected()) {
+        templateChoice = chat.templateId || "";
+        templateStatus(error.message);
+      }
+    } finally {
+      changingTemplate = false;
+      renderChat(chat);
+    }
+  }
+
+  function templateInstructions(templateId) {
+    return templateId ? "Pilih pesan, lalu tekan Enter di WhatsApp." : "Pilih Template chat untuk menyiapkan pesan.";
   }
 
   function leadTypeResult(text, failed = false) {
@@ -144,7 +232,10 @@ export function setupCompanion({ api, origin }) {
     $("whatsapp-chat").hidden = !chat;
     $("whatsapp-company").textContent = chat?.lead.name || "";
     $("whatsapp-phone").textContent = chat ? "+" + chat.lead.phone : "";
-    for (const button of introButtons) button.disabled = !chat?.ready || loadingChat;
+    for (const button of introButtons) {
+      button.disabled = !chat?.ready || !chat.templateId || !templateChoice || loadingChat || changingTemplate;
+    }
+    renderTemplateControl();
     const listed = listedLead(chat?.lead);
     const contacted = chat?.contactedAt === undefined ? listed?.contactedAt : chat.contactedAt;
     const contact = $("whatsapp-contact");
@@ -180,9 +271,15 @@ export function setupCompanion({ api, origin }) {
     renderPanels();
     if (accessible && tabId !== undefined) {
       const result = await chrome.tabs.sendMessage(tabId, { type: "get-whatsapp-state" }).catch(() => null);
-      if (version === tabVersion) renderChat(result);
+      if (version === tabVersion) {
+        if (result?.ready && (changed || !chat)) templateChoice = result.templateId || "";
+        renderChat(result);
+      }
     }
-    if (changed) loadContacts();
+    if (changed) {
+      loadContacts();
+      loadTemplates();
+    }
   }
 
   function setAccess(allowed, supportsLeadTypes, supportsLeadTypeFilter) {
@@ -206,6 +303,10 @@ export function setupCompanion({ api, origin }) {
     accessible = allowed;
     if (!allowed) {
       listVersion += 1;
+      templateVersion += 1;
+      templateChoice = "";
+      while (templateSelect.options.length > 1) templateSelect.remove(1);
+      templateStatus("");
       contacts = [];
       for (const edit of getcontactEdits.values()) clearTimeout(edit.timer);
       getcontactEdits.clear();
@@ -219,20 +320,22 @@ export function setupCompanion({ api, origin }) {
     if (allowed) {
       updateTab().catch(console.error);
       loadContacts();
+      loadTemplates();
     }
   }
 
   async function choose(lead) {
-    if (loadingChat || tabId === undefined || !accessible) return;
+    if (loadingChat || changingTemplate || tabId === undefined || !accessible) return;
     const id = tabId;
     loadingChat = true;
     $("whatsapp-feedback").textContent = "Membuka chat " + lead.name + "…";
     renderChat(chat);
     let response;
     try {
-      const data = await (await api("/api/leads/" + lead.id + "/whatsapp-drafts")).json();
+      const templateId = templateChoice;
+      const drafts = await readDrafts(lead, templateId);
       if (tabId !== id || !accessible || lead.origin !== origin()) return;
-      response = await chrome.tabs.sendMessage(id, { type: "choose-whatsapp-lead", lead, drafts: data.drafts });
+      response = await chrome.tabs.sendMessage(id, { type: "choose-whatsapp-lead", lead, drafts, templateId });
     } catch (error) {
       response = { error: error.status === 404
         ? "Template lead belum tersedia di server."
@@ -242,7 +345,7 @@ export function setupCompanion({ api, origin }) {
     }
     if (tabId !== id || !accessible) return;
     $("whatsapp-feedback").textContent = response?.state?.ready
-      ? "Pilih intro, lalu tekan Enter di kolom WhatsApp."
+      ? templateInstructions(response.state.templateId)
       : response?.error || "Muat ulang WhatsApp Web dan coba lagi.";
     renderChat(response?.state || chat);
   }
@@ -346,7 +449,7 @@ export function setupCompanion({ api, origin }) {
       contactCards.set(key, card);
       card.lead = lead;
       const selected = chat?.lead && leadKey(chat.lead) === key;
-      card.open.disabled = loadingChat;
+      card.open.disabled = loadingChat || changingTemplate;
       card.open.setAttribute("aria-pressed", String(Boolean(selected && (chat.ready || chat.flagOnly))));
       card.company.textContent = lead.name;
       card.phone.textContent = "+" + lead.phone;
@@ -473,12 +576,12 @@ export function setupCompanion({ api, origin }) {
     button.addEventListener("click", async () => {
       const id = tabId;
       const lead = chat?.lead;
-      if (!lead || !chat.ready || id === undefined) return;
+      if (!lead || !chat.ready || !chat.templateId || !templateChoice || loadingChat || changingTemplate || id === undefined) return;
       const result = await chrome.tabs.sendMessage(id, { type: "insert-whatsapp-intro", index, id: lead.id })
         .catch(() => null);
       if (tabId !== id || chat?.lead.id !== lead.id) return;
       $("whatsapp-feedback").textContent = result?.inserted
-        ? "Intro " + (index + 1) + " siap. Tekan Enter di kolom WhatsApp."
+        ? "Pesan " + (index + 1) + " siap. Tekan Enter di kolom WhatsApp."
         : result?.error || "Pilih kembali kontak di WA Companion.";
     });
   }
@@ -505,6 +608,7 @@ export function setupCompanion({ api, origin }) {
       loadContacts();
     });
   }
+  templateSelect.addEventListener("change", changeTemplate);
   $("whatsapp-search").addEventListener("input", () => {
     clearTimeout(searchTimer);
     page = 1;
@@ -527,6 +631,7 @@ export function setupCompanion({ api, origin }) {
     showCompanion = true;
     renderPanels();
     loadContacts();
+    loadTemplates();
   });
   const refresh = () => updateTab().catch(console.error);
   chrome.tabs.onActivated.addListener(refresh);
