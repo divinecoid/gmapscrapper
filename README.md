@@ -121,7 +121,6 @@ Kalau ekstensi sudah terpasang, klik **Reload** di halaman ekstensi dan muat ula
 1. Isi kata kunci, satu per baris (maks. 50). Atau buka Google Maps, cari sesuatu, lalu klik **Tambah dari tab Google Maps aktif** supaya kata kunci ditambahkan dan area petanya terisi.
 2. Atur **Maks. per kata kunci** (1-500) dan **Tab paralel** (1-5).
 3. Klik **Mulai scrape**. Hasil muncul satu per satu.
-4. Download hasilnya: **data baru** (hanya yang baru disimpan oleh proses terakhir) atau **semua data** (seluruh isi database).
 
 ### Banyak kata kunci
 

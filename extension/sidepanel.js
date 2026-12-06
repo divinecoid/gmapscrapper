@@ -184,7 +184,6 @@ function resultItem(place) {
 function renderDatabase({ total, database }) {
   $("db-total").textContent = `Database: ${total} data`;
   $("db-path").textContent = database;
-  $("all-csv").disabled = $("all-xlsx").disabled = total === 0;
 }
 
 function renderJob(job) {
@@ -230,7 +229,6 @@ function renderJob(job) {
     li.textContent = text;
     return li;
   }));
-  $("export-csv").disabled = $("export-xlsx").disabled = job.results.length === 0;
 }
 
 function updateButtons() {
@@ -246,9 +244,6 @@ function setStatus(label, problem = "") {
   badge.className = `badge ${online ? "online" : "offline"}`;
   $("offline").textContent = problem;
   $("offline").hidden = online;
-  if (!online) {
-    $("all-csv").disabled = $("all-xlsx").disabled = true;
-  }
   updateButtons();
 }
 
@@ -356,21 +351,6 @@ async function stop() {
   await refresh();
 }
 
-async function download(path, name, format) {
-  showError("");
-  try {
-    const res = await api(`${path}?format=${format}`);
-    const url = URL.createObjectURL(await res.blob());
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${name}.${format}`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  } catch (err) {
-    showError(err.message);
-  }
-}
-
 $("form").addEventListener("submit", start);
 $("form").addEventListener("change", saveSettings);
 // Kolom tidak valid di dalam <details> yang tertutup tidak akan terlihat.
@@ -420,13 +400,6 @@ $("logout").addEventListener("click", async () => {
     await refresh();
   }
 });
-for (const format of ["csv", "xlsx"]) {
-  $(`export-${format}`).addEventListener("click", () =>
-    download("/api/jobs/current/export", `gmaps-${shownJobId.replace(".", "-")}`, format));
-  $(`all-${format}`).addEventListener("click", () =>
-    download("/api/places/export", `gmaps-semua-${new Date().toISOString().slice(0, 10)}`, format));
-}
-
 loadSettings()
   .catch((e) => showError(e.message))
   .finally(refresh);
