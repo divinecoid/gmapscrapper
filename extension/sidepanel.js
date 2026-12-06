@@ -249,7 +249,6 @@ function setStatus(label, problem = "") {
   if (!online) {
     $("all-csv").disabled = $("all-xlsx").disabled = true;
   }
-  $("import").disabled = !online;
   updateButtons();
 }
 
@@ -320,34 +319,6 @@ async function refresh() {
   refreshTimer = setTimeout(refresh, running && online ? 1500 : 4000);
 }
 
-// Import dijalankan satu per satu, urut nama supaya data terlama masuk dulu.
-async function importFiles(files) {
-  showError("");
-  const result = $("import-result");
-  result.hidden = false;
-  const total = { read: 0, inserted: 0, duplicate: 0, invalid: 0 };
-  $("import").disabled = true;
-  try {
-    for (const file of [...files].sort((a, b) => a.name.localeCompare(b.name))) {
-      result.textContent = `Mengimport ${file.name}...`;
-      const res = await api(`/api/places/import?name=${encodeURIComponent(file.name)}`, {
-        method: "POST",
-        headers: { "Content-Type": "text/csv" },
-        body: file,
-      });
-      const summary = await res.json();
-      for (const key of Object.keys(total)) total[key] += summary[key];
-    }
-    result.textContent =
-      `Import selesai: ${total.read} baris, ${total.inserted} disimpan, ` +
-      `${total.duplicate} duplikat dilewati, ${total.invalid} tidak valid.`;
-  } catch (err) {
-    result.hidden = true;
-    showError(`Import gagal: ${err.message}`);
-  }
-  await refresh();
-}
-
 // ---------- Aksi ----------
 
 async function start(event) {
@@ -406,11 +377,6 @@ $("form").addEventListener("change", saveSettings);
 $("form").addEventListener("invalid", (event) => {
   if ($("server-settings").contains(event.target)) $("server-settings").open = true;
 }, true);
-$("import").addEventListener("click", () => $("import-file").click());
-$("import-file").addEventListener("change", async (event) => {
-  await importFiles(event.target.files);
-  event.target.value = ""; // supaya file yang sama bisa dipilih lagi
-});
 $("stop").addEventListener("click", stop);
 $("from-tab").addEventListener("click", () => useActiveTab().catch((e) => showError(e.message)));
 $("area-clear").addEventListener("click", () => {

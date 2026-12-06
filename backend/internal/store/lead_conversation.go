@@ -43,6 +43,23 @@ func whatsappChatForPhone(phone string) string {
 	return digits + "@c.us"
 }
 
+func (s *Store) LeadWhatsAppNumber(ctx context.Context, id int64) (string, error) {
+	var phone string
+	err := s.db.QueryRowContext(ctx, "SELECT phone FROM places WHERE id=$1 AND "+phoneType+" = 'mobile'", id).Scan(&phone)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	digits := strings.TrimPrefix(strings.TrimPrefix(normalizePhone(phone), "62"), "0")
+	number := "62" + strings.TrimPrefix(digits, "0")
+	if len(number) > 15 {
+		return "", ErrNotFound
+	}
+	return number, nil
+}
+
 func (s *Store) LeadConversation(ctx context.Context, id int64, before string) (LeadConversation, error) {
 	out := LeadConversation{Messages: []WhatsAppMessage{}}
 	err := s.db.QueryRowContext(ctx, `SELECT name, phone FROM places WHERE id=$1`, id).Scan(&out.Name, &out.Phone)

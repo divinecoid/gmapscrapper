@@ -2,7 +2,7 @@
 
 const $ = (id) => document.getElementById(id);
 
-const view = { status: "all", phone: "all", search: "", origin: "", page: 1 };
+const view = { status: "all", phone: "all", search: "", origin: "", columns: {}, page: 1 };
 const leadOrigins = ["Google Maps", "Business Meeting", "Expo", "Relasi", "Website", "Media Sosial", "Lainnya"];
 const roleNames = { admin: "Admin", consultant: "Business Consultant", viewer: "Viewer" };
 const pages = ["leads", "new-lead", "templates", "replies", "history-settings", "users"];
@@ -147,7 +147,7 @@ async function logout() {
 // ---------- Daftar lead ----------
 
 const formatTime = (iso) =>
-  new Date(iso).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" });
+  new Date(iso).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
 
 function cell(row, className, label) {
   const td = document.createElement("td");
@@ -208,10 +208,7 @@ function leadRow(lead) {
 
   const phone = cell(row, "phone", "Telepon");
   if (lead.phone) {
-    const a = document.createElement("a");
-    a.textContent = lead.phone;
-    a.href = `tel:${lead.phone.replace(/[^\d+]/g, "")}`;
-    phone.append(a);
+    phone.append(lead.phone);
     if (PHONE_LABELS[lead.phoneType]) {
       const badge = document.createElement("span");
       badge.className = `badge ${lead.phoneType}`;
@@ -219,7 +216,7 @@ function leadRow(lead) {
       phone.append(badge);
     }
     // Hanya nomor HP; membuka chat tidak mengirim pesan dan tidak mengubah status.
-    if (lead.phoneType === "mobile" && canEdit()) {
+    if (lead.phoneType === "mobile" && isAdmin()) {
       const chat = document.createElement("a");
       chat.className = "wa";
       chat.dataset.leadId = lead.id;
@@ -227,7 +224,7 @@ function leadRow(lead) {
       chat.dataset.contactedAt = lead.contactedAt || "";
       chat.dataset.getcontactName = lead.getcontactName;
       chat.textContent = "Chat WhatsApp";
-      chat.href = whatsappURL(lead.phone);
+      chat.href = "/api/leads/" + lead.id + "/whatsapp";
       chat.target = "_blank";
       chat.rel = "noreferrer";
       chat.setAttribute("aria-label", `Chat WhatsApp: ${lead.name}`);
@@ -243,13 +240,8 @@ function leadRow(lead) {
   if (lead.website) link(site, lead.website, lead.website);
   else site.append("-");
 
-  cell(row, "created", "Created At").append(formatTime(lead.createdAt));
+  cell(row, "created", "Tanggal dibuat").append(formatTime(lead.createdAt));
   return row;
-}
-
-// wa.me meminta nomor berkode negara tanpa tanda apa pun: 0812... menjadi 62812...
-function whatsappURL(phone) {
-  return `https://wa.me/${phone.replace(/\D/g, "").replace(/^(0|620?)/, "62")}`;
 }
 
 // Mengganti isi tabel tanpa kehilangan posisi ketik di kolom Nama Getcontact.
@@ -355,7 +347,7 @@ function saveName(lead, input) {
 
 function query(extra) {
   return new URLSearchParams({
-    status: view.status, phone: view.phone, origin: view.origin, q: view.search, ...extra,
+    status: view.status, phone: view.phone, origin: view.origin, q: view.search, ...view.columns, ...extra,
   }).toString();
 }
 
@@ -382,7 +374,7 @@ async function load() {
       if (recent && seq <= recent.seq) lead.getcontactName = recent.name;
     }
     renderRows(data.items);
-    const unfiltered = view.status === "all" && view.phone === "all" && !view.origin;
+    const unfiltered = view.status === "all" && view.phone === "all" && !view.origin && !Object.values(view.columns).some(Boolean);
     message("empty", data.items.length ? ""
       : view.search ? "Tidak ada lead yang cocok dengan pencarian."
       : unfiltered ? "Belum ada lead."
@@ -425,34 +417,6 @@ async function download(format) {
   }
 }
 
-// Import dijalankan satu per satu, urut nama supaya data terlama masuk dulu.
-async function importFiles(files) {
-  message("error", "");
-  const total = { read: 0, inserted: 0, duplicate: 0, invalid: 0 };
-  $("import").disabled = true;
-  try {
-    for (const file of [...files].sort((a, b) => a.name.localeCompare(b.name))) {
-      message("notice", `Mengimport ${file.name}...`);
-      const res = await api(`/api/places/import?name=${encodeURIComponent(file.name)}`, {
-        method: "POST",
-        headers: { "Content-Type": "text/csv" },
-        body: file,
-      });
-      const summary = await res.json();
-      for (const key of Object.keys(total)) total[key] += summary[key];
-    }
-    message("notice",
-      `Import selesai: ${total.read} baris, ${total.inserted} disimpan, ` +
-      `${total.duplicate} duplikat dilewati, ${total.invalid} tidak valid.`);
-  } catch (err) {
-    message("notice", "");
-    message("error", `Import gagal: ${err.message}`);
-  } finally {
-    $("import").disabled = false;
-  }
-  await load();
-}
-
 // ---------- Template WhatsApp ----------
 
 function showDashboardPage(page) {
@@ -461,7 +425,6 @@ function showDashboardPage(page) {
     $(view + "-view").hidden = view !== page;
     $(view + "-menu").setAttribute("aria-pressed", String(view === page));
   }
-  $("import").hidden = page !== "leads" || !isAdmin();
   $("add-lead").hidden = page !== "leads" || !canEdit();
   $("page-title").textContent = $(page + "-menu").textContent.trim();
   setMenu(false);
@@ -631,35 +594,33 @@ $("refresh").addEventListener("click", load);
 // Dua kelompok tombol saringan: status kontak dan jenis nomor.
 for (const key of ["status", "phone"]) {
   const buttons = document.querySelectorAll(`[data-${key}]`);
-  for (const button of buttons) {
-    button.addEventListener("click", () => {
-      view[key] = button.dataset[key];
-      view.page = 1;
-      for (const other of buttons) {
-        other.setAttribute("aria-pressed", String(other === button));
-      }
-      message("notice", "");
-      load();
-    });
-  }
-}
-$("search").addEventListener("input", () => {
-  clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => {
-    view.search = $("search").value.trim();
+  const select = $(key + "-filter");
+  function apply(value) {
+    view[key] = select.value = value;
     view.page = 1;
+    for (const button of buttons) {
+      button.setAttribute("aria-pressed", String(button.dataset[key] === value));
+    }
+    message("notice", "");
     load();
-  }, 300);
-});
+  }
+  select.addEventListener("change", () => apply(select.value));
+  for (const button of buttons) button.addEventListener("click", () => apply(button.dataset[key]));
+}
+const columnInputs = document.querySelectorAll("[data-column]");
+function applyTextFilters() {
+  view.search = $("search").value.trim();
+  for (const input of columnInputs) view.columns[input.dataset.column] = input.value.trim();
+  view.page = 1;
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(load, 300);
+}
+$("search").addEventListener("input", applyTextFilters);
+for (const input of columnInputs) input.addEventListener("input", applyTextFilters);
 $("prev").addEventListener("click", () => { view.page--; load(); });
 $("next").addEventListener("click", () => { view.page++; load(); });
 $("export-csv").addEventListener("click", () => download("csv"));
 $("export-xlsx").addEventListener("click", () => download("xlsx"));
-$("import").addEventListener("click", () => $("import-file").click());
-$("import-file").addEventListener("change", async (event) => {
-  await importFiles(event.target.files);
-  event.target.value = "";
-});
 // Data bisa berubah oleh scraping atau pengguna lain selagi tab tidak dilihat.
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && !$("app").hidden && !$("leads-view").hidden) load();

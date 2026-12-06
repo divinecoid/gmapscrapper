@@ -294,16 +294,35 @@ const (
 
 // Filter menyaring daftar lead.
 type Filter struct {
-	Status   string // StatusAll, StatusContacted, atau StatusNew
-	Search   string // dicari di nama, alamat, dan telepon
-	Phone    string // PhoneAll atau salah satu jenis nomor
-	LeadType string // kosong berarti semua tipe
-	Origin   string // kosong berarti semua asal
-	Limit    int    // 0 berarti semua
-	Offset   int
+	Status                             string // StatusAll, StatusContacted, atau StatusNew
+	Search                             string // dicari di nama, alamat, dan telepon
+	HidePhoneSearch                    bool
+	Name, Address, Getcontact, Website string
+	CreatedDay                         string // YYYY-MM-DD di zona Asia/Jakarta
+	Phone                              string // PhoneAll atau salah satu jenis nomor
+	LeadType                           string // kosong berarti semua tipe
+	Origin                             string // kosong berarti semua asal
+	Limit                              int    // 0 berarti semua
+	Offset                             int
 }
 
-const searchCondition = `($1 = '' OR name ILIKE $1 OR address ILIKE $1 OR phone ILIKE $1)`
+const leadConditions = `($1 = '' OR name ILIKE $1 OR address ILIKE $1 OR ($2::boolean AND phone ILIKE $1))
+  AND ($3 = '' OR lead_type = $3)
+  AND ($4 = '' OR origin::text = $4)
+  AND ($5 = '' OR name ILIKE $5)
+  AND ($6 = '' OR address ILIKE $6)
+  AND ($7 = '' OR getcontact_name ILIKE $7)
+  AND ($8 = '' OR website ILIKE $8)
+  AND ($9 = '' OR (
+    created_at >= (NULLIF($9, '')::date::timestamp AT TIME ZONE 'Asia/Jakarta')
+    AND created_at < ((NULLIF($9, '')::date + 1)::timestamp AT TIME ZONE 'Asia/Jakarta')
+  ))`
+
+func (f Filter) queryArgs() []any {
+	return []any{searchPattern(f.Search), !f.HidePhoneSearch, f.LeadType, f.Origin,
+		searchPattern(f.Name), searchPattern(f.Address), searchPattern(f.Getcontact),
+		searchPattern(f.Website), f.CreatedDay}
+}
 
 // searchPattern mengubah kata pencarian menjadi pola ILIKE; "%" dan "_" dari
 // pengguna dicari apa adanya.
@@ -319,15 +338,13 @@ func searchPattern(search string) string {
 func (s *Store) List(f Filter) ([]scraper.Place, error) {
 	return s.query(`
 		SELECT `+columns+` FROM places
-		WHERE `+searchCondition+`
-		  AND ($2 = '' OR ($2 = 'contacted' AND contacted_at IS NOT NULL)
-		               OR ($2 = 'new' AND contacted_at IS NULL))
-		  AND ($3 = '' OR $3 = `+phoneType+`)
-		  AND ($4 = '' OR lead_type = $4)
- AND ($7 = '' OR origin::text = $7)
+		WHERE `+leadConditions+`
+		  AND ($10 = '' OR ($10 = 'contacted' AND contacted_at IS NOT NULL)
+		                OR ($10 = 'new' AND contacted_at IS NULL))
+		  AND ($11 = '' OR $11 = `+phoneType+`)
 		ORDER BY created_at DESC, id DESC
-		LIMIT NULLIF($5::int, 0) OFFSET $6`,
-		searchPattern(f.Search), f.Status, f.Phone, f.LeadType, f.Limit, f.Offset, f.Origin)
+		LIMIT NULLIF($12::int, 0) OFFSET $13`,
+		append(f.queryArgs(), f.Status, f.Phone, f.Limit, f.Offset)...)
 }
 
 // Counts adalah jumlah lead untuk tiap pilihan saringan.
@@ -350,8 +367,8 @@ func (s *Store) Counts(f Filter) (Counts, error) {
 	defer cancel()
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT contacted_at IS NOT NULL, `+phoneType+`, COUNT(*)
-		FROM places WHERE `+searchCondition+` AND ($2 = '' OR lead_type = $2) AND ($3 = '' OR origin::text = $3)
-		GROUP BY 1, 2`, searchPattern(f.Search), f.LeadType, f.Origin)
+		FROM places WHERE `+leadConditions+`
+		GROUP BY 1, 2`, f.queryArgs()...)
 	if err != nil {
 		return c, err
 	}

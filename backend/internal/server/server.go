@@ -19,7 +19,6 @@ import (
 	"unicode/utf8"
 
 	"gmapscraper/internal/export"
-	"gmapscraper/internal/importer"
 	"gmapscraper/internal/scraper"
 	"gmapscraper/internal/web"
 )
@@ -42,7 +41,6 @@ const (
 	limitConcurrency   = 5
 	limitQueries       = 50
 	limitQueryLength   = 200
-	maxImportBytes     = 20 << 20
 )
 
 // cleanQueries merapikan spasi serta membuang baris kosong dan kata kunci
@@ -131,29 +129,6 @@ func New(m *Manager, cfg Config) http.Handler {
 		})
 	})
 
-	// Import CSV hasil export.
-	mux.HandleFunc("POST /api/places/import", func(w http.ResponseWriter, r *http.Request) {
-		if ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); ct != "text/csv" {
-			writeError(w, http.StatusUnsupportedMediaType, "Content-Type harus text/csv")
-			return
-		}
-		body := http.MaxBytesReader(w, r.Body, maxImportBytes)
-		sum, err := importer.Reader(m.store, r.URL.Query().Get("name"), body, time.Now())
-		var tooBig *http.MaxBytesError
-		switch {
-		case errors.As(err, &tooBig):
-			writeError(w, http.StatusRequestEntityTooLarge, "file terlalu besar (maksimal 20 MB)")
-		case errors.Is(err, importer.ErrFormat):
-			writeError(w, http.StatusBadRequest, err.Error())
-		case err != nil:
-			log.Printf("import gagal: %v", err)
-			writeError(w, http.StatusInternalServerError, "import gagal, cek log server")
-		default:
-			log.Printf("import: %+v", sum)
-			writeJSON(w, http.StatusOK, sum)
-		}
-	})
-
 	mux.HandleFunc("POST /api/jobs", func(w http.ResponseWriter, r *http.Request) {
 		if ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); ct != "application/json" {
 			writeError(w, http.StatusUnsupportedMediaType, "Content-Type harus application/json")
@@ -187,6 +162,7 @@ func New(m *Manager, cfg Config) http.Handler {
 			writeError(w, http.StatusNotFound, "belum ada job")
 			return
 		}
+		maskLeadPhones(job.Results)
 		writeJSON(w, http.StatusOK, job)
 	})
 

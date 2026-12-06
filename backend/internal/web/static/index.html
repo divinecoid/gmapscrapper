@@ -43,8 +43,6 @@
       <header class="dashboard-top">
         <div class="top-title"><button type="button" id="menu-toggle" aria-controls="dashboard-nav" aria-expanded="false" aria-label="Menu"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><h1 id="page-title">Daftar lead</h1></div>
         <div class="actions">
-          <button type="button" id="import" class="secondary">Import CSV</button>
-          <input id="import-file" type="file" accept=".csv,text/csv" multiple hidden>
           <button type="button" id="add-lead">Tambah lead</button>
         </div>
       </header>
@@ -141,8 +139,7 @@
       </nav>
 
       <div class="toolbar">
-        <input id="search" type="search" maxlength="200" placeholder="Cari nama, alamat, atau telepon" aria-label="Cari lead">
-        <select id="origin-filter" aria-label="Saring asal lead"></select>
+        <input id="search" type="search" maxlength="200" placeholder="Cari nama bisnis atau alamat" aria-label="Cari lead">
         <button type="button" id="refresh" class="secondary">Muat ulang</button>
         <button type="button" id="export-xlsx" class="secondary">Excel</button>
         <button type="button" id="export-csv" class="secondary">CSV</button>
@@ -151,21 +148,21 @@
       <p id="notice" class="notice" role="status" hidden></p>
       <p id="error" class="error" role="alert" hidden></p>
 
-      <table>
-        <thead>
-          <tr>
-            <th>Dihubungi</th>
-            <th>Nama bisnis</th>
-            <th>Asal lead</th>
-            <th>Alamat</th>
-            <th>Telepon</th>
-            <th>Nama Getcontact</th>
-            <th>Website</th>
-            <th>Created At</th>
-          </tr>
-        </thead>
-        <tbody id="rows"></tbody>
-      </table>
+      <div class="leads-table-wrap" role="region" aria-label="Tabel lead" tabindex="0">
+        <table class="leads-table">
+          <thead><tr>
+            <th scope="col" class="col-status"><span>Dihubungi</span><select id="status-filter" aria-label="Saring status"><option value="all">Semua</option><option value="new">Belum</option><option value="contacted">Sudah</option></select></th>
+            <th scope="col" class="col-name"><span>Nama bisnis</span><input data-column="name" type="search" maxlength="200" placeholder="Cari nama" aria-label="Saring nama bisnis"></th>
+            <th scope="col" class="col-origin"><span>Asal lead</span><select id="origin-filter" aria-label="Saring asal lead"></select></th>
+            <th scope="col" class="col-address"><span>Alamat</span><input data-column="address" type="search" maxlength="200" placeholder="Cari alamat" aria-label="Saring alamat"></th>
+            <th scope="col" class="col-phone"><span>Telepon</span><select id="phone-filter" aria-label="Saring jenis telepon"><option value="all">Semua</option><option value="mobile">HP</option><option value="landline">Kantor</option><option value="other">Lainnya</option><option value="none">Tanpa nomor</option></select></th>
+            <th scope="col" class="col-getcontact"><span>Nama Getcontact</span><input data-column="getcontact" type="search" maxlength="200" placeholder="Cari nama" aria-label="Saring nama Getcontact"></th>
+            <th scope="col" class="col-website"><span>Website</span><input data-column="website" type="search" maxlength="200" placeholder="Cari website" aria-label="Saring website"></th>
+            <th scope="col" class="col-created"><span>Tanggal dibuat</span><input data-column="created" type="date" aria-label="Saring tanggal dibuat"></th>
+          </tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
       <p id="empty" class="muted empty" hidden></p>
 
       <nav class="pager" aria-label="Halaman">

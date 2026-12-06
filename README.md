@@ -36,7 +36,6 @@ Mengumpulkan **nama bisnis, alamat, website, dan nomor telepon** dari Google Map
      [Skrip itu](deploy/setup-nginx.sh) hanya menambah satu file konfigurasi, dan membatalkannya kalau gagal.
    - **Traefik bawaan Dokploy**: tab **Domains**, service `app`, port `8787`, HTTPS dengan Let's Encrypt, lalu deploy ulang.
 6. Di ekstensi, cek alamat di **Pengaturan server**, lalu masuk memakai `ADMIN_USERNAME` dan `ADMIN_PASSWORD` yang sama dengan dashboard.
-7. Untuk memindahkan data lama, klik **Import CSV ke database** dan pilih file CSV-nya.
 
 Hal yang perlu diperhatikan:
 
@@ -65,8 +64,9 @@ Buka alamat server di browser (`https://leads.divine.co.id`), lalu masuk dengan 
   | Lainnya | Hotline seperti 1500xxx dan nomor bebas pulsa 0800 |
   | Tanpa nomor | Tidak mencantumkan nomor |
 
-- Export Excel/CSV mengikuti saringan dan pencarian yang sedang dipakai.
-- **Import CSV** untuk memasukkan file hasil export.
+- Setiap kolom punya filter. Filter tanggal dibuat memakai WIB.
+- Export Excel/CSV dari dashboard mengikuti filter aktif dan menyamarkan nomor telepon.
+- Nomor di daftar lead disamarkan. Admin dapat membuka chat WhatsApp dari dashboard dan memakai daftar kontak di ekstensi.
 
 Satu akun dipakai bersama; tidak dicatat siapa yang menandai. Sesi login berlaku 7 hari dan berakhir saat server dijalankan ulang (misalnya setelah deploy). Lima kali gagal login dari satu IP memblokir IP itu selama 15 menit. Ganti password dengan mengubah `ADMIN_PASSWORD` lalu deploy ulang.
 
@@ -172,8 +172,6 @@ Memasukkan CSV hasil export aplikasi ini ke database. Aturan anti-duplikat tetap
 cd backend
 go run . -import "output/*.csv"
 ```
-
-Bisa juga lewat tombol **Import CSV ke database** di extension (maks. 20 MB per file).
 
 File lama yang belum punya kolom Created At memakai waktu scrape dari nama filenya. CSV yang sudah disimpan ulang oleh Excel dengan pemisah `;` tidak bisa diimport.
 

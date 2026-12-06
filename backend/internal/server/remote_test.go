@@ -3,11 +3,9 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"net/http"
 	"strings"
 	"testing"
 
-	"gmapscraper/internal/importer"
 	"gmapscraper/internal/scraper"
 )
 
@@ -37,6 +35,7 @@ func TestTokenMode(t *testing.T) {
 		{"POST", "/api/jobs", public, 401},
 		{"POST", "/api/jobs/current/stop", public, 401},
 		{"POST", "/api/places/import", public, 401},
+		{"POST", "/api/places/import", with("Bearer " + testToken), 405},
 		{"GET", "/api/places", with("Bearer salah"), 401},
 		{"GET", "/api/places", with(testToken), 401}, // tanpa "Bearer "
 		{"GET", "/api/places", with("Bearer " + testToken), 200},
@@ -76,38 +75,6 @@ func TestShowBrowserOnlyLocal(t *testing.T) {
 		wait(t, m)
 		if show := <-got; show != want {
 			t.Errorf("token %q: ShowBrowser %v, want %v", token, show, want)
-		}
-	}
-}
-
-func TestImportEndpoint(t *testing.T) {
-	_, h, db := setup(t, fakeRun)
-	csv := "No,Nama Bisnis,Alamat,Website,Nomor Telepon,Link Google Maps\n" +
-		"1,A,Jl. A,,,https://www.google.com/maps/place/a/data=!1s0x1:0x1\n"
-	asCSV := map[string]string{"Content-Type": "text/csv"}
-
-	for i, want := range []importer.Summary{{Read: 1, Inserted: 1}, {Read: 1, Duplicate: 1}} {
-		w := call(h, "POST", "/api/places/import?name=20261129-153840_x.csv", csv, asCSV)
-		var got importer.Summary
-		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != 200 || got != want {
-			t.Errorf("import ke-%d: %d %s, want %+v", i+1, w.Code, w.Body, want)
-		}
-	}
-	if n, _ := db.Count(); n != 1 {
-		t.Errorf("isi database %d", n)
-	}
-
-	for _, c := range []struct {
-		body   string
-		header map[string]string
-		want   int
-	}{
-		{"a,b\n1,2\n", asCSV, http.StatusBadRequest},
-		{csv, map[string]string{"Content-Type": "text/plain"}, http.StatusUnsupportedMediaType},
-		{csv + strings.Repeat("x", maxImportBytes), asCSV, http.StatusRequestEntityTooLarge},
-	} {
-		if got := call(h, "POST", "/api/places/import", c.body, c.header).Code; got != c.want {
-			t.Errorf("%.20q: status %d, want %d", c.body, got, c.want)
 		}
 	}
 }

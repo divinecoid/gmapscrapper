@@ -115,18 +115,12 @@ table { width: 100%; border-collapse: collapse; background: var(--card); border:
 th, td { padding: 10px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 th { font-size: 12px; color: var(--muted); }
 tr.done { background: var(--done); }
-td.status { width: 130px; }
 td.status label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 td.status input { width: 18px; height: 18px; accent-color: var(--accent); }
 td.status small, td.name a { display: block; font-size: 12px; }
 td.status small { color: var(--muted); margin-top: 2px; }
-td.name { width: 17%; }
-td.address { width: 21%; }
 td.phone { white-space: nowrap; }
 td.phone a.wa { display: block; width: fit-content; margin-top: 6px; padding: 3px 10px; border: 1px solid var(--whatsapp); border-radius: 99px; background: var(--whatsapp); color: #fff; font-size: 12px; font-weight: 600; text-decoration: none; }
-td.getcontact { width: 16%; min-width: 180px; }
-td.website { min-width: 130px; }
-td.created { min-width: 110px; }
 td.getcontact input { padding: 6px 8px; }
 td.getcontact input.saved { border-color: var(--ok); box-shadow: 0 0 0 1px var(--ok); }
 td.getcontact input.failed { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
@@ -168,19 +162,28 @@ td.getcontact input.failed { border-color: var(--danger); box-shadow: 0 0 0 1px 
 .editor-form { max-width: 820px; }
 .editor-form h2 { margin: 0; font-size: 17px; }
 .form-grid { display: grid; gap: 4px 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-select, input[type="url"], input[type="tel"] { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text); font: inherit; }
+select, input[type="url"], input[type="tel"], input[type="date"] { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text); font: inherit; }
 .form-grid select, .form-grid input { width: 100%; }
-td.lead-origin select { max-width: 142px; width: 100%; padding: 5px; font-size: 12px; }
+td.lead-origin select { width: 100%; padding: 6px 8px; }
+.leads-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+.leads-table { display: table; width: 100%; min-width: 1240px; table-layout: fixed; border: 0; background: var(--card); }
+.leads-table thead { display: table-header-group; background: var(--surface); }
+.leads-table tbody { display: table-row-group; }
+.leads-table tr { display: table-row; }
+.leads-table th, .leads-table td { display: table-cell; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.leads-table td::before { content: none; }
+.leads-table tbody tr:last-child td { border-bottom: 0; }
+.leads-table th span { display: block; margin-bottom: 6px; }
+.leads-table th input, .leads-table th select { width: 100%; min-width: 0; padding: 6px 8px; }
+.leads-table .col-status { width: 112px; }
+.leads-table .col-name { width: 15%; }
+.leads-table .col-origin { width: 176px; }
+.leads-table .col-phone { width: 155px; }
+.leads-table .col-getcontact { width: 156px; }
+.leads-table .col-website { width: 12%; }
+.leads-table .col-created { width: 146px; }
 .users-list { list-style: none; padding: 0; max-width: 820px; display: grid; gap: 8px; }
 .users-list li { display: grid; grid-template-columns: minmax(90px, 1fr) auto auto auto; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); overflow-wrap: anywhere; }
-@media (max-width: 1060px) {
-  #leads-view table, #leads-view tbody, #leads-view tr, #leads-view td { display: block; }
-  #leads-view table { border: 0; background: none; }
-  #leads-view thead { display: none; }
-  #leads-view tr { margin-bottom: 10px; padding: 6px 0; background: var(--card); border: 1px solid var(--border); border-radius: 10px; }
-  #leads-view td { width: auto; min-width: 0; padding: 4px 12px; border: 0; }
-  #leads-view td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); font-size: 12px; }
-}
 @media (max-width: 740px) {
   #app { grid-template-columns: minmax(0, 1fr); }
   #menu-toggle { display: inline-flex; }

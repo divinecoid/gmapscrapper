@@ -626,7 +626,7 @@ export function setupCompanion({ api, origin }) {
       const leadType = $("whatsapp-type-filter").value;
       if (leadTypeFilterAvailable && leadType) params.set("leadType", leadType);
       const server = origin();
-      const response = await api("/api/leads?" + params);
+      const response = await api("/api/leads/contacts?" + params);
       const result = await response.json();
       if (version !== listVersion) return;
       const pages = Math.max(1, Math.ceil(result.total / result.pageSize));
@@ -649,7 +649,8 @@ export function setupCompanion({ api, origin }) {
       renderLeadTypes();
       renderContacts();
       $("whatsapp-pages").hidden = true;
-      status.textContent = error.status === 401 ? "Masuk kembali untuk melihat kontak." : error.message;
+      status.textContent = error.status === 403 ? "Daftar kontak WhatsApp hanya tersedia untuk Admin."
+        : error.status === 401 ? "Masuk kembali untuk melihat kontak." : error.message;
     }
   }
 
