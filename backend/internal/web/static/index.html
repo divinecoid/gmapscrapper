@@ -36,7 +36,44 @@
     <nav class="content dashboard-nav" aria-label="Menu dashboard">
       <button type="button" id="leads-menu" class="secondary" aria-controls="leads-view" aria-pressed="true">Daftar lead</button>
       <button type="button" id="templates-menu" class="secondary" aria-controls="templates-view" aria-pressed="false">Template WhatsApp</button>
+      <button type="button" id="replies-menu" class="secondary" aria-controls="replies-view" aria-pressed="false">Waktu Balas WhatsApp</button>
+      <button type="button" id="history-settings-menu" class="secondary" aria-controls="history-settings-view" aria-pressed="false">Pengaturan</button>
     </nav>
+
+    <main id="replies-view" class="content" hidden>
+      <div class="template-heading">
+        <h2>Waktu Balas WhatsApp</h2>
+        <button type="button" class="secondary" id="replies-refresh">Muat ulang</button>
+      </div>
+      <p id="replies-error" class="error" role="alert" hidden></p>
+      <table>
+        <thead><tr><th>Pihak yang membalas</th><th>Rata-rata waktu balas</th><th>Jumlah balasan</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Client</th><td id="client-duration">—</td><td id="client-samples">—</td></tr>
+          <tr><th scope="row">Business consultant</th><td id="consultant-duration">—</td><td id="consultant-samples">—</td></tr>
+        </tbody>
+      </table>
+      <p class="muted">Waktu dihitung dari pesan terakhir pihak sebelumnya ke pesan pertama pihak yang membalas, berdasarkan riwayat yang masih tersimpan. Pesan dengan jam yang sama dapat tercatat kurang dari 1 menit.</p>
+    </main>
+
+    <main id="history-settings-view" class="content" hidden>
+      <h2>Pengaturan Riwayat WhatsApp</h2>
+      <p id="history-settings-notice" class="notice" role="status" hidden></p>
+      <p id="history-settings-error" class="error" role="alert" hidden></p>
+      <form id="history-settings-form" class="template-form">
+        <p class="muted">Masuk ke extension DIVINE Leads Generator, lalu buka chat bisnis yang ingin direkam. Gulir ke atas untuk memuat pesan lama.</p>
+        <label for="history-days">Hapus pesan yang berumur lebih dari</label>
+        <select id="history-days" disabled>
+          <option value="7">7 hari</option>
+          <option value="14">14 hari</option>
+          <option value="30">30 hari</option>
+          <option value="45">45 hari</option>
+          <option value="60">60 hari</option>
+        </select>
+        <p class="muted">Saat disimpan, pesan yang melewati batas langsung dihapus. Server juga membersihkannya otomatis setiap jam.</p>
+        <div class="actions"><button type="submit" id="history-settings-save" disabled>Simpan dan bersihkan</button></div>
+      </form>
+    </main>
 
     <main id="leads-view" class="content">
       <nav class="stats" aria-label="Saring status">

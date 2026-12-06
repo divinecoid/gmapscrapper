@@ -16,6 +16,10 @@ const introFields = ["template-intro-1", "template-intro-2", "template-intro-3"]
 let templateID = null;
 let templates = [];
 let templateSeq = 0;
+const historyPath = "/api/whatsapp-history";
+const historyControls = ["history-days", "history-settings-save"];
+let historySettingsBusy = false;
+let historySession = 0;
 let templateSaving = false;
 let defaultTemplateID = "";
 let defaultTemplateSaving = false;
@@ -51,6 +55,14 @@ function showLogin(text) {
   $("login").hidden = false;
   renderRows([]); // data tidak boleh tertinggal di halaman
   ++templateSeq;
+  ++historySession;
+  historySettingsBusy = false;
+  setHistoryControls(true);
+  $("replies-refresh").disabled = false;
+  message("replies-error", "");
+  message("history-settings-error", "");
+  message("history-settings-notice", "");
+  for (const id of ["client-duration", "client-samples", "consultant-duration", "consultant-samples"]) $(id).textContent = "—";
   templates = [];
   defaultTemplateID = "";
   renderDefaultTemplate();
@@ -65,7 +77,7 @@ function showApp(local) {
   $("login").hidden = true;
   $("app").hidden = false;
   $("logout").hidden = local;
-  showDashboardPage(false);
+  showDashboardPage("leads");
 }
 
 async function start() {
@@ -415,14 +427,15 @@ async function importFiles(files) {
 
 // ---------- Template WhatsApp ----------
 
-function showDashboardPage(showTemplates) {
-  $("leads-view").hidden = showTemplates;
-  $("templates-view").hidden = !showTemplates;
-  $("leads-menu").setAttribute("aria-pressed", String(!showTemplates));
-  $("templates-menu").setAttribute("aria-pressed", String(showTemplates));
-  $("import").hidden = showTemplates;
-  if (showTemplates) loadTemplates();
-  else load();
+function showDashboardPage(page) {
+  for (const view of ["leads", "templates", "replies", "history-settings"]) {
+    $(view + "-view").hidden = view !== page;
+    $(view + "-menu").setAttribute("aria-pressed", String(view === page));
+  }
+  $("import").hidden = page !== "leads";
+  if (page === "templates") void loadTemplates();
+  if (page === "replies") void loadReplyStats();
+  if (page === "history-settings") void loadHistorySettings();
 }
 
 function renderDefaultTemplate() {
@@ -572,8 +585,8 @@ async function deleteTemplate() {
 
 $("login-form").addEventListener("submit", login);
 $("logout").addEventListener("click", logout);
-$("leads-menu").addEventListener("click", () => showDashboardPage(false));
-$("templates-menu").addEventListener("click", () => showDashboardPage(true));
+$("leads-menu").addEventListener("click", () => showDashboardPage("leads"));
+$("templates-menu").addEventListener("click", () => showDashboardPage("templates"));
 $("template-new").addEventListener("click", () => openTemplateForm());
 $("template-default").addEventListener("change", saveDefaultTemplate);
 $("template-form").addEventListener("submit", saveTemplate);
@@ -618,3 +631,84 @@ document.addEventListener("visibilitychange", () => {
 });
 
 start();
+
+function replyDuration(seconds) {
+  if (seconds === null) return "—";
+  if (seconds < 60) return "Kurang dari 1 menit";
+  const minutes = Math.round(seconds / 60);
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor(minutes / 60) % 24;
+  return [days && days + " hari", hours && hours + " jam", minutes % 60 && minutes % 60 + " menit"]
+    .filter(Boolean).join(" ");
+}
+
+async function loadReplyStats() {
+  const refresh = $("replies-refresh");
+  if (refresh.disabled) return;
+  const session = historySession;
+  refresh.disabled = true;
+  message("replies-error", "");
+  try {
+    const data = await (await api(historyPath + "/stats")).json();
+    if (session !== historySession) return;
+    for (const who of ["client", "consultant"]) {
+      $(who + "-duration").textContent = replyDuration(data[who + "Seconds"]);
+      $(who + "-samples").textContent = Number(data[who + "Replies"]).toLocaleString("id-ID");
+    }
+  } catch (err) {
+    if (session === historySession && !$("app").hidden) message("replies-error", err.message);
+  } finally {
+    if (session === historySession) refresh.disabled = false;
+  }
+}
+
+function setHistoryControls(disabled) {
+  historyControls.forEach((id) => { $(id).disabled = disabled; });
+}
+
+async function loadHistorySettings() {
+  if (historySettingsBusy) return;
+  const session = historySession;
+  historySettingsBusy = true;
+  setHistoryControls(true);
+  message("history-settings-error", "");
+  message("history-settings-notice", "");
+  try {
+    const data = await (await api(historyPath + "/settings")).json();
+    if (session !== historySession) return;
+    $("history-days").value = String(data.retentionDays);
+    setHistoryControls(false);
+  } catch (err) {
+    if (session === historySession && !$("app").hidden) message("history-settings-error", err.message);
+  } finally {
+    if (session === historySession) historySettingsBusy = false;
+  }
+}
+
+async function saveHistorySettings(event) {
+  event.preventDefault();
+  if (historySettingsBusy || $("history-settings-save").disabled) return;
+  const retentionDays = Number($("history-days").value);
+  if (!window.confirm(`Simpan pengaturan dan hapus permanen pesan yang lebih lama dari ${retentionDays} hari?`)) return;
+  const session = historySession;
+  historySettingsBusy = true;
+  setHistoryControls(true);
+  message("history-settings-error", "");
+  message("history-settings-notice", "");
+  try {
+    const data = await (await api(historyPath + "/settings", json("PATCH", { retentionDays }))).json();
+    if (session === historySession) message("history-settings-notice", `Pengaturan disimpan. ${data.deleted} pesan dihapus.`);
+  } catch (err) {
+    if (session === historySession && !$("app").hidden) message("history-settings-error", err.message);
+  } finally {
+    if (session === historySession) {
+      historySettingsBusy = false;
+      setHistoryControls(false);
+    }
+  }
+}
+
+$("replies-menu").addEventListener("click", () => showDashboardPage("replies"));
+$("history-settings-menu").addEventListener("click", () => showDashboardPage("history-settings"));
+$("replies-refresh").addEventListener("click", loadReplyStats);
+$("history-settings-form").addEventListener("submit", saveHistorySettings);

@@ -1,5 +1,6 @@
 const $ = (id) => document.getElementById(id);
 const whatsappOrigin = "https://web.whatsapp.com/";
+const templateRefreshInterval = 3000;
 const missingWhatsAppReceiver = (error) => /Receiving end does not exist/i.test(error?.message);
 const unavailableWhatsApp = "WA Companion belum bisa tersambung. Muat ulang WhatsApp Web lalu coba lagi.";
 const reselectWhatsAppContact = "WhatsApp Web sudah dimuat ulang. Pilih kembali kontak di WA Companion.";
@@ -61,6 +62,7 @@ export function setupCompanion({ api, origin }) {
   let defaultTemplateId = "";
   let templateOverride = null;
   let templateLoad;
+  let templateRefreshTimer;
   let templatesReady = false;
   let savingLeadType = false;
   let tabVersion = 0;
@@ -132,6 +134,7 @@ export function setupCompanion({ api, origin }) {
     $("scraper").hidden = !accessible || activePanel !== "scraper";
     $("whatsapp").hidden = !accessible || activePanel !== "whatsapp";
     $("settings-panel").hidden = activePanel !== "settings";
+    watchTemplates();
   }
 
   function templateStatus(text) {
@@ -142,39 +145,53 @@ export function setupCompanion({ api, origin }) {
 
   function renderTemplateControl() {
     templateSelect.disabled = !accessible || loadingChat || changingTemplate;
-    templateSelect.value = templateChoice;
+    if (templateSelect.value !== templateChoice) templateSelect.value = templateChoice;
   }
 
-  function loadTemplates() {
-    templateLoad = refreshTemplates();
+  function canWatchTemplates() {
+    return accessible && activePanel === "whatsapp" && tabId !== undefined && !document.hidden;
   }
 
-  async function refreshTemplates() {
-    if (!accessible || activePanel !== "whatsapp" || tabId === undefined) return;
+  function watchTemplates() {
+    if (!canWatchTemplates()) {
+      clearInterval(templateRefreshTimer);
+      templateRefreshTimer = undefined;
+    } else if (templateRefreshTimer === undefined) {
+      templateRefreshTimer = setInterval(() => loadTemplates(true), templateRefreshInterval);
+      loadTemplates();
+    }
+  }
+
+  function loadTemplates(silent = false) {
+    if (!canWatchTemplates() || templateLoad) return;
+    const load = refreshTemplates(silent).finally(() => {
+      if (templateLoad === load) templateLoad = undefined;
+    });
+    templateLoad = load;
+  }
+
+  async function refreshTemplates(silent) {
     const version = ++templateVersion;
     const server = origin();
     try {
       const { templates, defaultTemplateId: savedDefault } = await (await api("/api/whatsapp-templates")).json();
-      if (version !== templateVersion || !accessible || origin() !== server) return;
-      const placeholder = document.createElement("option");
-      placeholder.value = "";
-      placeholder.textContent = "Pilih template…";
-      const choices = templates.map((template) => {
-        const option = document.createElement("option");
-        option.value = String(template.id);
-        option.textContent = template.name;
-        return option;
-      });
-      templateSelect.replaceChildren(placeholder, ...choices);
+      if (version !== templateVersion || !canWatchTemplates() || origin() !== server) return;
+      const ids = new Set(templates.map((template) => String(template.id)));
+      const options = templateSelect.options;
+      if (options.length !== templates.length + 1 || templates.some((template, i) =>
+        options[i + 1].value !== String(template.id) || options[i + 1].textContent !== template.name)) {
+        templateSelect.replaceChildren(new Option("Pilih template…", ""), ...templates.map((template) =>
+          new Option(template.name, String(template.id))));
+      }
+      if (!templatesReady && !changingTemplate) templateStatus("");
       templatesReady = true;
-      defaultTemplateId = choices.some((option) => option.value === String(savedDefault)) ? String(savedDefault) : "";
-      if (templateChoice && !choices.some((option) => option.value === templateChoice)) templateChoice = "";
-      if (templateOverride && !choices.some((option) => option.value === templateOverride)) templateOverride = null;
+      defaultTemplateId = ids.has(String(savedDefault)) ? String(savedDefault) : "";
+      if (templateChoice && !ids.has(templateChoice)) templateChoice = "";
+      if (templateOverride && !ids.has(templateOverride)) templateOverride = null;
       renderTemplateControl();
-      if (!changingTemplate) templateStatus("");
       applyDefaultTemplate();
     } catch (error) {
-      if (version === templateVersion) templateStatus("Daftar template belum bisa dimuat. " + error.message);
+      if (!silent && version === templateVersion) templateStatus("Daftar template belum bisa dimuat. " + error.message);
     }
   }
 
@@ -187,23 +204,24 @@ export function setupCompanion({ api, origin }) {
   }
 
   function applyDefaultTemplate() {
-    if (!templatesReady || loadingChat || changingTemplate) return;
-    const current = chat?.ready && chat.templateId;
-    if (current && Array.from(templateSelect.options).some((option) => option.value === current)) return;
-    changeTemplate(templateOverride ?? defaultTemplateId);
+    if (!canWatchTemplates() || !templatesReady || loadingChat || changingTemplate) return;
+    if (chat?.ready && chat.followsDefault === false &&
+        Array.from(templateSelect.options).some((option) => option.value === chat.templateId)) return;
+    changeTemplate(templateOverride ?? defaultTemplateId, templateOverride === null);
   }
 
-  async function changeTemplate(templateId, manual = false) {
+  async function changeTemplate(templateId, followsDefault, manual = false) {
     if (!accessible || loadingChat || changingTemplate) return;
     const previousOverride = templateOverride;
     if (manual) templateOverride = templateId;
     if (!chat?.ready) {
+      if (templateChoice === templateId) return;
       templateChoice = templateId;
       renderTemplateControl();
       templateStatus("");
       return;
     }
-    if (chat.templateId === templateId) {
+    if (chat.templateId === templateId && chat.followsDefault === followsDefault) {
       templateChoice = templateId;
       renderTemplateControl();
       return;
@@ -218,11 +236,12 @@ export function setupCompanion({ api, origin }) {
       const drafts = await readDrafts(lead, templateId);
       if (!stillSelected()) return;
       const result = await sendWhatsApp(id, {
-        type: "set-whatsapp-template", id: lead.id, origin: lead.origin, drafts, templateId,
+        type: "set-whatsapp-template", id: lead.id, origin: lead.origin, drafts, templateId, followsDefault,
       });
       if (!stillSelected()) return;
       if (!result?.updated) throw new Error(result?.error || "Pilih ulang kontak di WA Companion.");
       chat.templateId = templateId;
+      chat.followsDefault = followsDefault;
       templateStatus("");
       $("whatsapp-feedback").textContent = templateInstructions(templateId);
     } catch (error) {
@@ -422,6 +441,7 @@ export function setupCompanion({ api, origin }) {
     if (!allowed) {
       listVersion += 1;
       templateVersion += 1;
+      templateLoad = undefined;
       templateChoice = "";
       defaultTemplateId = "";
       templateOverride = null;
@@ -455,10 +475,11 @@ export function setupCompanion({ api, origin }) {
     try {
       await templateLoad;
       if (tabId !== id || !accessible || lead.origin !== origin()) return;
-      const templateId = templateOverride ?? (defaultTemplateId || templateChoice);
+      const followsDefault = templateOverride === null;
+      const templateId = templateOverride ?? defaultTemplateId;
       const drafts = await readDrafts(lead, templateId);
       if (tabId !== id || !accessible || lead.origin !== origin()) return;
-      response = await sendWhatsApp(id, { type: "choose-whatsapp-lead", lead, drafts, templateId }, true);
+      response = await sendWhatsApp(id, { type: "choose-whatsapp-lead", lead, drafts, templateId, followsDefault }, true);
     } catch (error) {
       response = { error: error.status === 404
         ? "Template lead belum tersedia di server."
@@ -472,6 +493,7 @@ export function setupCompanion({ api, origin }) {
       ? templateInstructions(response.state.templateId)
       : response?.error || "Muat ulang WhatsApp Web dan coba lagi.";
     renderChat(response?.state || chat);
+    if (response?.state?.ready) applyDefaultTemplate();
   }
 
   async function saveListField(card, field, value) {
@@ -746,7 +768,8 @@ export function setupCompanion({ api, origin }) {
       loadContacts();
     });
   }
-  templateSelect.addEventListener("change", () => changeTemplate(templateSelect.value, true));
+  templateSelect.addEventListener("change", () => changeTemplate(templateSelect.value, false, true));
+  document.addEventListener("visibilitychange", watchTemplates);
   $("whatsapp-search").addEventListener("input", () => {
     clearTimeout(searchTimer);
     page = 1;

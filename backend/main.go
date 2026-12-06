@@ -76,6 +76,24 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	go func() {
+		ticker := time.NewTicker(time.Hour)
+		defer ticker.Stop()
+		for {
+			pruneCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			err := db.PruneWhatsAppHistory(pruneCtx)
+			cancel()
+			if err != nil && ctx.Err() == nil {
+				log.Printf("gagal menghapus riwayat WhatsApp kedaluwarsa: %v", err)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
+
 	manager := server.NewManager(scraper.Run, db)
 	srv := &http.Server{
 		Addr:              addr,

@@ -21,9 +21,9 @@
 
   function state() {
     if (!selected) return null;
-    const { lead, status, error, contactedAt, templateId } = selected;
+    const { lead, status, error, contactedAt, templateId, followsDefault } = selected;
     const ready = Boolean(currentChat());
-    return { lead, status, error, contactedAt, ready, templateId,
+    return { lead, status, error, contactedAt, ready, templateId, followsDefault,
       retryIntro: status !== "saving" && selected.introCompletionPending === true,
       flagOnly: selected.flagOnly === true };
   }
@@ -32,14 +32,15 @@
     chrome.runtime.sendMessage({ type: "whatsapp-state-changed", state: state() }).catch(() => {});
   }
 
-  function bindChat(lead, drafts, templateId = "") {
+  function bindChat(lead, drafts, templateId = "", followsDefault = true) {
     const header = document.querySelector(chatHeader);
-    selected = { lead, drafts, templateId, header, title: chatTitle(header), placedText: "", contactedAt: lead.contactedAt };
+    selected = { lead, drafts, templateId, followsDefault, header, title: chatTitle(header),
+      placedText: "", contactedAt: lead.contactedAt };
     pending = null;
     announce();
   }
 
-  async function chooseLead(lead, drafts, templateId) {
+  async function chooseLead(lead, drafts, templateId, followsDefault) {
     if (opening) return { error: "Tunggu WhatsApp membuka chat sebelumnya." };
     if (!Number.isSafeInteger(lead?.id) || !/^628\d{7,12}$/.test(lead.phone) ||
         typeof lead.name !== "string" || typeof lead.origin !== "string") {
@@ -51,6 +52,7 @@
     if (currentChat() && selected.lead.id === lead.id && selected.lead.origin === lead.origin) {
       selected.drafts = drafts;
       selected.templateId = templateId;
+      selected.followsDefault = followsDefault;
       selected.lead.leadType = lead.leadType;
       selected.lead.getcontactName = lead.getcontactName;
       if (selected.status !== "saving" && lead.contactedAt !== undefined) {
@@ -64,7 +66,7 @@
     try {
       await openWhatsAppChat(lead.phone, cancelled);
       if (cancelled()) return { error: "Pemilihan chat dibatalkan." };
-      bindChat(lead, drafts, templateId);
+      bindChat(lead, drafts, templateId, followsDefault);
       return { state: state() };
     } catch (err) {
       if (cancelled()) return { error: "Pemilihan chat dibatalkan." };
@@ -229,6 +231,7 @@
       } else {
         selected.drafts = message.drafts;
         selected.templateId = message.templateId;
+        selected.followsDefault = message.followsDefault === true;
         reply({ updated: true });
       }
     }
@@ -244,7 +247,7 @@
       reply(state());
     }
     if (message.type === "choose-whatsapp-lead") {
-      chooseLead(message.lead, message.drafts, message.templateId || "").then(reply);
+      chooseLead(message.lead, message.drafts, message.templateId || "", message.followsDefault === true).then(reply);
       return true;
     }
     if (message.type === "set-whatsapp-contact" && currentChat() && typeof message.contacted === "boolean" &&

@@ -54,6 +54,25 @@ async function setContacted(id, origin, contacted, completeIntro) {
   }
 }
 
+async function whatsappHistory(message) {
+  const { settings } = await chrome.storage.local.get("settings");
+  const origin = serverOrigin(settings?.["server-url"] || defaultServer);
+  const path = "/api/whatsapp-history";
+  try {
+    if (message.type === "get-whatsapp-history-settings") {
+      const response = await request(origin, path + "/settings");
+      return { ...(await response.json()), origin, available: true };
+    }
+    if (message.origin !== origin) return { available: false };
+    const response = await request(origin, path + "/messages",
+      json("POST", { chat: message.chat, messages: message.messages }));
+    return response.json();
+  } catch (error) {
+    if (error.status === 401 || error.status === 403 || error.status === 404) return { available: false };
+    throw error;
+  }
+}
+
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender.frameId !== 0 || !sender.tab || !sender.url) return;
   const url = new URL(sender.url);
@@ -65,6 +84,8 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
         typeof lead.name !== "string" || !lead.name.trim()) return;
     chrome.sidePanel.open?.({ windowId: sender.tab.windowId }).catch(() => {});
     work = launchChat(lead, sender, url.origin);
+  } else if (url.origin === whatsapp && ["get-whatsapp-history-settings", "save-whatsapp-history"].includes(message?.type)) {
+    work = whatsappHistory(message);
   } else if (url.origin === whatsapp && message?.type === "claim-whatsapp-launch" && url.pathname === "/send") {
     work = claimLaunch(sender.tab.id, url);
   } else if (url.origin === whatsapp && message?.type === "set-whatsapp-contacted" &&
