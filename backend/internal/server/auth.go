@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"io"
@@ -15,6 +16,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"gmapscraper/internal/store"
+	"golang.org/x/crypto/bcrypt"
 )
 
 // MinPasswordLength adalah panjang minimal password dashboard.
@@ -36,14 +40,20 @@ type auth struct {
 	now            func() time.Time
 
 	mu       sync.Mutex
-	sessions map[[32]byte]time.Time // hash token -> kedaluwarsa
+	sessions map[[32]byte]dashboardSession
+	db       *store.Store
 	attempts map[string][]time.Time // IP -> waktu percobaan yang belum berhasil
+}
+
+type dashboardSession struct {
+	username string
+	expires  time.Time
 }
 
 func newAuth(user, password string) *auth {
 	return &auth{
 		user: user, password: password, now: time.Now,
-		sessions: make(map[[32]byte]time.Time),
+		sessions: make(map[[32]byte]dashboardSession),
 		attempts: make(map[string][]time.Time),
 	}
 }
@@ -89,7 +99,7 @@ func sessionKey(token string, extension bool) [32]byte {
 	return sha256.Sum256([]byte(token))
 }
 
-func (a *auth) createSession(ip string, extension bool) (string, error) {
+func (a *auth) createSession(ip, username string, extension bool) (string, error) {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
 		return "", err
@@ -99,32 +109,59 @@ func (a *auth) createSession(ip string, extension bool) (string, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	delete(a.attempts, ip)
-	for key, expires := range a.sessions {
-		if a.now().After(expires) {
+	for key, session := range a.sessions {
+		if a.now().After(session.expires) {
 			delete(a.sessions, key)
 		}
 	}
-	a.sessions[sessionKey(token, extension)] = a.now().Add(sessionTTL)
+	a.sessions[sessionKey(token, extension)] = dashboardSession{username, a.now().Add(sessionTTL)}
 	return token, nil
 }
 
-// loggedIn memeriksa cookie sesi.
-func (a *auth) loggedIn(r *http.Request) bool {
-	cookie, err := r.Cookie(sessionCookie)
-	if err != nil {
-		return false
-	}
-	return a.validSession(cookie.Value, false)
-}
-
-func (a *auth) validSession(token string, extension bool) bool {
+func (a *auth) sessionUser(token string, extension bool) string {
 	if token == "" {
-		return false
+		return ""
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	expires, ok := a.sessions[sessionKey(token, extension)]
-	return ok && a.now().Before(expires)
+	session := a.sessions[sessionKey(token, extension)]
+	if a.now().Before(session.expires) {
+		return session.username
+	}
+	return ""
+}
+
+func (a *auth) requestUser(r *http.Request) store.DashboardUser {
+	username := a.sessionUser(extensionSession(r), true)
+	if username == "" {
+		if cookie, err := r.Cookie(sessionCookie); err == nil {
+			username = a.sessionUser(cookie.Value, false)
+		}
+	}
+	if username == "" {
+		return store.DashboardUser{}
+	}
+	if username == a.user {
+		return store.DashboardUser{Username: username, Role: roleAdmin, Active: true}
+	}
+	if a.db == nil {
+		return store.DashboardUser{}
+	}
+	user, _, err := a.db.DashboardUser(r.Context(), username)
+	if err != nil || !user.Active {
+		return store.DashboardUser{}
+	}
+	return user
+}
+
+func (a *auth) revokeUser(username string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for key, session := range a.sessions {
+		if session.username == username {
+			delete(a.sessions, key)
+		}
+	}
 }
 
 func extensionSession(r *http.Request) string {
@@ -170,8 +207,14 @@ func clientIP(r *http.Request) string {
 // tidak memerlukan login.
 func (a *auth) register(mux *http.ServeMux, local bool) {
 	mux.HandleFunc("GET /api/auth/me", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]bool{
-			"authenticated":  local || a.loggedIn(r) || a.validSession(extensionSession(r), true),
+		user := a.requestUser(r)
+		if local {
+			user = store.DashboardUser{Username: "lokal", Role: roleAdmin, Active: true}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"authenticated":  user.Active,
+			"role":           user.Role,
+			"username":       user.Username,
 			"extensionLogin": true,
 			"leadTypes":      true,
 			"leadTypeFilter": true,
@@ -216,12 +259,23 @@ func (a *auth) loginHandler(extension bool) http.HandlerFunc {
 			writeError(w, http.StatusTooManyRequests, "Terlalu banyak percobaan. Coba lagi 15 menit lagi.")
 			return
 		}
-		if !a.matches(req.Username, req.Password) {
+		username := a.user
+		matched := a.matches(req.Username, req.Password)
+		if !matched && a.db != nil {
+			username = strings.ToLower(strings.TrimSpace(req.Username))
+			user, hash, err := a.db.DashboardUser(r.Context(), username)
+			if err == sql.ErrNoRows {
+				hash = "$2a$10$9BPQSNofMNH4E1gKjZf50.gOEWTZ3U9pe6CqiM3DbZj40eU3m.3ki"
+			}
+			valid := bcrypt.CompareHashAndPassword([]byte(hash), []byte(req.Password)) == nil
+			matched = err == nil && valid && user.Active
+		}
+		if !matched {
 			log.Printf("login gagal dari %s", ip)
 			writeError(w, http.StatusUnauthorized, "Username atau password salah.")
 			return
 		}
-		token, err := a.createSession(ip, extension)
+		token, err := a.createSession(ip, username, extension)
 		if err != nil {
 			log.Printf("gagal membuat sesi: %v", err)
 			writeError(w, http.StatusInternalServerError, "gagal membuat sesi")

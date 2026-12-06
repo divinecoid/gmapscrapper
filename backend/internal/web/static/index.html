@@ -24,21 +24,58 @@
   </main>
 
   <div id="app" hidden>
-    <header>
-      <h1>Leads</h1>
-      <div class="actions">
-        <button type="button" id="import" class="secondary">Import CSV</button>
-        <input id="import-file" type="file" accept=".csv,text/csv" multiple hidden>
-        <button type="button" id="logout" class="secondary">Keluar</button>
+    <aside class="dashboard-sidebar">
+      <div class="sidebar-brand"><img src="brand.png" width="32" height="32" alt=""><span>DIVINE <strong>Leads</strong></span></div>
+      <nav class="dashboard-nav" id="dashboard-nav" aria-label="Menu dashboard">
+        <button type="button" id="leads-menu" aria-controls="leads-view" aria-pressed="true"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="10" r="1.5"/><path d="M5.5 15c.8-2 4.2-2 5 0M14 10h4m-4 4h4"/></svg><span>Daftar lead</span></button>
+        <button type="button" id="new-lead-menu" aria-controls="new-lead-view" aria-pressed="false"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 20H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6m-8 4v-2m-4 0v2m0-7h8m2 7v6m-3-3h6"/></svg><span>Input lead</span></button>
+        <button type="button" id="templates-menu" aria-controls="templates-view" aria-pressed="false"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a7.5 7.5 0 0 1-7.5 7.5H5l-2 2V11.5A7.5 7.5 0 0 1 10.5 4h3a7.5 7.5 0 0 1 7.5 7.5Z"/><path d="M8 10h8m-8 4h5"/></svg><span>Template WhatsApp</span></button>
+        <button type="button" id="replies-menu" aria-controls="replies-view" aria-pressed="false"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>Waktu balas</span></button>
+        <button type="button" id="history-settings-menu" aria-controls="history-settings-view" aria-pressed="false"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="2" fill="var(--card)"/><circle cx="15" cy="12" r="2" fill="var(--card)"/><circle cx="10" cy="17" r="2" fill="var(--card)"/></svg><span>Pengaturan</span></button>
+        <button type="button" id="users-menu" aria-controls="users-view" aria-pressed="false"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m1-14a3 3 0 0 1 0 6m5 8v-2a4 4 0 0 0-3-4"/></svg><span>Pengguna & akses</span></button>
+      </nav>
+      <div class="sidebar-account"><div><strong id="account-name"></strong><span id="account-role"></span></div>
+        <button type="button" id="logout" aria-label="Keluar" title="Keluar"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5m4-12 4 4-4 4m4-4H8"/></svg></button>
       </div>
-    </header>
-
-    <nav class="content dashboard-nav" aria-label="Menu dashboard">
-      <button type="button" id="leads-menu" class="secondary" aria-controls="leads-view" aria-pressed="true">Daftar lead</button>
-      <button type="button" id="templates-menu" class="secondary" aria-controls="templates-view" aria-pressed="false">Template WhatsApp</button>
-      <button type="button" id="replies-menu" class="secondary" aria-controls="replies-view" aria-pressed="false">Waktu Balas WhatsApp</button>
-      <button type="button" id="history-settings-menu" class="secondary" aria-controls="history-settings-view" aria-pressed="false">Pengaturan</button>
-    </nav>
+    </aside>
+    <div class="dashboard-main">
+      <header class="dashboard-top">
+        <div class="top-title"><button type="button" id="menu-toggle" aria-controls="dashboard-nav" aria-expanded="false" aria-label="Menu"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><h1 id="page-title">Daftar lead</h1></div>
+        <div class="actions">
+          <button type="button" id="import" class="secondary">Import CSV</button>
+          <input id="import-file" type="file" accept=".csv,text/csv" multiple hidden>
+          <button type="button" id="add-lead">Tambah lead</button>
+        </div>
+      </header>
+      <main id="new-lead-view" class="content" hidden>
+        <form id="new-lead-form" class="template-form editor-form">
+          <div class="form-grid">
+            <div><label for="lead-name">Nama bisnis</label><input id="lead-name" name="name" maxlength="200" required></div>
+            <div><label for="lead-origin">Asal lead</label><select id="lead-origin" name="origin" required></select></div>
+            <div><label for="lead-phone">Telepon</label><input id="lead-phone" name="phone" type="tel" maxlength="64"></div>
+            <div><label for="lead-address">Alamat</label><input id="lead-address" name="address" maxlength="500"></div>
+            <div><label for="lead-website">Website</label><input id="lead-website" name="website" type="url" maxlength="2048"></div>
+            <div><label for="lead-maps">Link Google Maps</label><input id="lead-maps" name="mapsUrl" type="url" maxlength="2048"></div>
+          </div>
+          <p id="lead-create-error" class="error" role="alert" hidden></p>
+          <div class="actions"><button id="lead-create-submit" type="submit">Simpan lead</button><button type="button" class="secondary" id="lead-create-cancel">Batal</button></div>
+        </form>
+      </main>
+      <main id="users-view" class="content" hidden>
+        <p id="users-error" class="error" role="alert" hidden></p>
+        <p id="users-notice" class="notice" role="status" hidden></p>
+        <form id="users-form" class="template-form editor-form">
+          <h2>Buat akun</h2>
+          <div class="form-grid">
+            <div><label for="user-name">Username</label><input id="user-name" name="username" minlength="3" maxlength="80" autocomplete="off" required></div>
+            <div><label for="user-password">Password awal</label><input id="user-password" name="password" type="password" minlength="10" maxlength="72" autocomplete="new-password" required></div>
+            <div><label for="user-role">Peran</label><select id="user-role" name="role"><option value="consultant">Business Consultant</option><option value="viewer">Viewer</option><option value="admin">Admin</option></select></div>
+          </div>
+          <div class="actions"><button id="users-create" type="submit">Buat akun</button></div>
+        </form>
+        <p class="muted">Admin mengelola semua fitur. Business Consultant dapat menambah dan memperbarui lead. Viewer dapat melihat lead dan waktu balas.</p>
+        <ul id="users-list" class="users-list" aria-label="Akun pengguna"></ul>
+      </main>
 
     <main id="replies-view" class="content" hidden>
       <div class="template-heading">
@@ -49,8 +86,8 @@
       <table>
         <thead><tr><th>Pihak yang membalas</th><th>Rata-rata waktu balas</th><th>Jumlah balasan</th></tr></thead>
         <tbody>
-          <tr><th scope="row">Client</th><td id="client-duration">—</td><td id="client-samples">—</td></tr>
-          <tr><th scope="row">Business consultant</th><td id="consultant-duration">—</td><td id="consultant-samples">—</td></tr>
+          <tr><th scope="row">Client</th><td id="client-duration" data-label="Rata-rata waktu balas">—</td><td id="client-samples" data-label="Jumlah balasan">—</td></tr>
+          <tr><th scope="row">Business consultant</th><td id="consultant-duration" data-label="Rata-rata waktu balas">—</td><td id="consultant-samples" data-label="Jumlah balasan">—</td></tr>
         </tbody>
       </table>
       <p class="muted">Waktu dihitung dari pesan terakhir pihak sebelumnya ke pesan pertama pihak yang membalas, berdasarkan riwayat yang masih tersimpan. Pesan dengan jam yang sama dapat tercatat kurang dari 1 menit.</p>
@@ -93,6 +130,7 @@
 
       <div class="toolbar">
         <input id="search" type="search" maxlength="200" placeholder="Cari nama, alamat, atau telepon" aria-label="Cari lead">
+        <select id="origin-filter" aria-label="Saring asal lead"></select>
         <button type="button" id="refresh" class="secondary">Muat ulang</button>
         <button type="button" id="export-xlsx" class="secondary">Excel</button>
         <button type="button" id="export-csv" class="secondary">CSV</button>
@@ -106,6 +144,7 @@
           <tr>
             <th>Dihubungi</th>
             <th>Nama bisnis</th>
+            <th>Asal lead</th>
             <th>Alamat</th>
             <th>Telepon</th>
             <th>Nama Getcontact</th>
@@ -158,6 +197,19 @@
         </form>
       </div>
     </main>
+    </div>
   </div>
+  <dialog id="conversation" aria-labelledby="conversation-title">
+    <div class="conversation-header">
+      <div><h2 id="conversation-title">Percakapan WhatsApp</h2><p id="conversation-phone" class="muted"></p></div>
+      <form method="dialog"><button class="secondary" autofocus>Tutup</button></form>
+    </div>
+    <div id="conversation-scroll">
+      <button type="button" class="secondary" id="conversation-older" hidden>Muat pesan lebih lama</button>
+      <p id="conversation-status" class="muted" role="status" hidden></p>
+      <p id="conversation-error" class="error" role="alert" hidden></p>
+      <ol id="conversation-messages" aria-label="Pesan WhatsApp"></ol>
+    </div>
+  </dialog>
 </body>
 </html>

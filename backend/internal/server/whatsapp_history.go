@@ -30,7 +30,7 @@ func registerWhatsAppHistory(mux *http.ServeMux, db *store.Store) {
 	})
 	mux.HandleFunc("PATCH /api/whatsapp-history/settings", func(w http.ResponseWriter, r *http.Request) {
 		var settings store.WhatsAppHistorySettings
-		if !decodeWhatsAppHistory(w, r, &settings, 1024) {
+		if !decodeJSONBody(w, r, &settings, 1024) {
 			return
 		}
 		switch settings.RetentionDays {
@@ -51,7 +51,7 @@ func registerWhatsAppHistory(mux *http.ServeMux, db *store.Store) {
 			Chat     string                  `json:"chat"`
 			Messages []store.WhatsAppMessage `json:"messages"`
 		}
-		if !decodeWhatsAppHistory(w, r, &batch, 4<<20) {
+		if !decodeJSONBody(w, r, &batch, 4<<20) {
 			return
 		}
 		if !whatsappDirectChat.MatchString(batch.Chat) || len(batch.Messages) < 1 || len(batch.Messages) > 50 {
@@ -85,7 +85,7 @@ func registerWhatsAppHistory(mux *http.ServeMux, db *store.Store) {
 	})
 }
 
-func decodeWhatsAppHistory(w http.ResponseWriter, r *http.Request, value any, limit int64) bool {
+func decodeJSONBody(w http.ResponseWriter, r *http.Request, value any, limit int64) bool {
 	if ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); ct != "application/json" {
 		writeError(w, http.StatusUnsupportedMediaType, "Content-Type harus application/json")
 		return false
@@ -93,7 +93,7 @@ func decodeWhatsAppHistory(w http.ResponseWriter, r *http.Request, value any, li
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(value) != nil || decoder.Decode(new(any)) != io.EOF {
-		writeError(w, http.StatusBadRequest, "Data WhatsApp tidak valid.")
+		writeError(w, http.StatusBadRequest, "Data tidak valid.")
 		return false
 	}
 	return true

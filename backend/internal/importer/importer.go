@@ -35,7 +35,8 @@ const (
 	colPhone   = "Nomor Telepon"
 	colURL     = "Link Google Maps"
 	colCreated = "Created At" // tidak ada di file versi lama
-	colContact = "Dihubungi"  // idem; kosong berarti belum
+	colOrigin  = "Asal Lead"
+	colContact = "Dihubungi" // idem; kosong berarti belum
 )
 
 // timeLayout adalah format waktu di file export.
@@ -68,7 +69,11 @@ func Reader(db *store.Store, name string, r io.Reader, modTime time.Time) (Summa
 
 	for _, p := range places {
 		sum.Read++
-		_, inserted, err := db.Insert(p)
+		insert := db.Insert
+		if p.Origin != "" {
+			insert = db.CreateLead
+		}
+		_, inserted, err := insert(p)
 		switch {
 		case errors.Is(err, store.ErrInvalid):
 			sum.Invalid++
@@ -137,7 +142,7 @@ func Parse(r io.Reader, fallback time.Time) ([]scraper.Place, error) {
 		}
 		p := scraper.Place{
 			Name: cell(colName), Address: cell(colAddress), Website: cell(colWebsite),
-			Phone: cell(colPhone), MapsURL: cell(colURL), CreatedAt: fallback,
+			Phone: cell(colPhone), MapsURL: cell(colURL), CreatedAt: fallback, Origin: strings.TrimSpace(cell(colOrigin)),
 		}
 		if created := cell(colCreated); created != "" {
 			p.CreatedAt, err = time.ParseInLocation(timeLayout, created, time.Local)

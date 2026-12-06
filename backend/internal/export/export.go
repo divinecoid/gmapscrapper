@@ -13,7 +13,7 @@ import (
 	"gmapscraper/internal/scraper"
 )
 
-var header = []string{"No", "Nama Bisnis", "Alamat", "Website", "Nomor Telepon", "Link Google Maps", "Created At", "Dihubungi"}
+var header = []string{"No", "Nama Bisnis", "Alamat", "Website", "Nomor Telepon", "Link Google Maps", "Created At", "Dihubungi", "Asal Lead"}
 
 // localTime menampilkan waktu dalam zona waktu komputer ini.
 func localTime(t time.Time) string {
@@ -28,7 +28,7 @@ func row(i int, p scraper.Place) []string {
 	if p.ContactedAt != nil {
 		contacted = localTime(*p.ContactedAt)
 	}
-	return []string{strconv.Itoa(i + 1), p.Name, p.Address, p.Website, p.Phone, p.MapsURL, localTime(p.CreatedAt), contacted}
+	return []string{strconv.Itoa(i + 1), p.Name, p.Address, p.Website, p.Phone, p.MapsURL, localTime(p.CreatedAt), contacted, p.Origin}
 }
 
 // safeCell mencegah isi dari internet dieksekusi sebagai rumus oleh Excel
@@ -74,7 +74,7 @@ func XLSX(w io.Writer, places []scraper.Place) error {
 	if err := f.SetSheetName("Sheet1", sheet); err != nil {
 		return err
 	}
-	for col, width := range map[string]float64{"A": 6, "B": 40, "C": 70, "D": 35, "E": 20, "F": 50, "G": 20, "H": 20} {
+	for col, width := range map[string]float64{"A": 6, "B": 40, "C": 70, "D": 35, "E": 20, "F": 50, "G": 20, "H": 20, "I": 22} {
 		if err := f.SetColWidth(sheet, col, col, width); err != nil {
 			return err
 		}
@@ -86,7 +86,7 @@ func XLSX(w io.Writer, places []scraper.Place) error {
 	if err := f.SetSheetRow(sheet, "A1", &header); err != nil {
 		return err
 	}
-	if err := f.SetCellStyle(sheet, "A1", "H1", bold); err != nil {
+	if err := f.SetCellStyle(sheet, "A1", "I1", bold); err != nil {
 		return err
 	}
 	for i, p := range places {

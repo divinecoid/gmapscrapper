@@ -8,6 +8,7 @@ import (
 	"log"
 	"mime"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -30,6 +31,7 @@ func leadFilter(r *http.Request) (store.Filter, error) {
 		Phone:    query.Get("phone"),
 		Search:   strings.TrimSpace(query.Get("q")),
 		LeadType: query.Get("leadType"),
+		Origin:   query.Get("origin"),
 	}
 	switch f.Phone {
 	case "all":
@@ -51,6 +53,9 @@ func leadFilter(r *http.Request) (store.Filter, error) {
 	if f.LeadType != "" && !store.ValidLeadType(f.LeadType) {
 		return f, errors.New("tipe lead tidak valid")
 	}
+	if f.Origin != "" && !store.ValidLeadOrigin(f.Origin) {
+		return f, errors.New("asal lead tidak valid")
+	}
 	return f, nil
 }
 
@@ -60,6 +65,27 @@ func registerLeads(mux *http.ServeMux, db *store.Store) {
 		writeError(w, http.StatusInternalServerError, "gagal mengakses database")
 	}
 
+	mux.HandleFunc("GET /api/leads/{id}/conversation", func(w http.ResponseWriter, r *http.Request) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil || id < 1 {
+			writeError(w, http.StatusNotFound, store.ErrNotFound.Error())
+			return
+		}
+		before := r.URL.Query().Get("before")
+		if len(before) > 200 || strings.ContainsRune(before, 0) {
+			writeError(w, http.StatusBadRequest, "Penanda pesan tidak valid.")
+			return
+		}
+		conversation, err := db.LeadConversation(r.Context(), id, before)
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			writeError(w, http.StatusNotFound, err.Error())
+		case err != nil:
+			fail(w, err)
+		default:
+			writeJSON(w, http.StatusOK, conversation)
+		}
+	})
 	mux.HandleFunc("GET /api/leads", func(w http.ResponseWriter, r *http.Request) {
 		filter, err := leadFilter(r)
 		if err != nil {
@@ -95,6 +121,39 @@ func registerLeads(mux *http.ServeMux, db *store.Store) {
 		}{items, total, page, leadsPageSize, counts.Status, counts.Phone})
 	})
 
+	mux.HandleFunc("POST /api/leads", func(w http.ResponseWriter, r *http.Request) {
+		var req struct{ Name, Address, Phone, Website, MapsURL, Origin string }
+		if !decodeJSONBody(w, r, &req, 16384) {
+			return
+		}
+		p := scraper.Place{Name: strings.TrimSpace(req.Name), Address: strings.TrimSpace(req.Address), Phone: strings.TrimSpace(req.Phone),
+			Website: strings.TrimSpace(req.Website), MapsURL: strings.TrimSpace(req.MapsURL), Origin: req.Origin}
+		validText := func(text string, limit int) bool {
+			return !strings.ContainsRune(text, 0) && utf8.RuneCountInString(text) <= limit
+		}
+		validURL := func(text string) bool {
+			if text == "" {
+				return true
+			}
+			u, err := url.Parse(text)
+			return err == nil && u.Hostname() != "" && u.User == nil && (u.Scheme == "http" || u.Scheme == "https") && validText(text, 2048)
+		}
+		if p.Name == "" || !validText(p.Name, 200) || !validText(p.Address, 500) || !validText(p.Phone, 64) ||
+			!validURL(p.Website) || !validURL(p.MapsURL) || !store.ValidLeadOrigin(p.Origin) {
+			writeError(w, http.StatusBadRequest, "Periksa nama bisnis, asal lead, dan format tautan.")
+			return
+		}
+		lead, inserted, err := db.CreateLead(p)
+		switch {
+		case err != nil:
+			fail(w, err)
+		case !inserted:
+			writeError(w, http.StatusConflict, "Lead dengan identitas ini sudah ada.")
+		default:
+			writeJSON(w, http.StatusCreated, lead)
+		}
+	})
+
 	mux.HandleFunc("PATCH /api/leads/{id}", func(w http.ResponseWriter, r *http.Request) {
 		if ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); ct != "application/json" {
 			writeError(w, http.StatusUnsupportedMediaType, "Content-Type harus application/json")
@@ -109,6 +168,7 @@ func registerLeads(mux *http.ServeMux, db *store.Store) {
 			Contacted      *bool   `json:"contacted"`
 			GetcontactName *string `json:"getcontactName"`
 			LeadType       *string `json:"leadType"`
+			Origin         *string `json:"origin"`
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<12)).Decode(&req); err != nil {
 			writeError(w, http.StatusBadRequest, "JSON tidak valid")
@@ -116,6 +176,22 @@ func registerLeads(mux *http.ServeMux, db *store.Store) {
 		}
 		var lead scraper.Place
 		// Satu permintaan mengubah tepat satu hal.
+		if req.Origin != nil {
+			if req.Contacted != nil || req.GetcontactName != nil || req.LeadType != nil || !store.ValidLeadOrigin(*req.Origin) {
+				writeError(w, http.StatusBadRequest, "Pilih satu asal lead yang valid.")
+				return
+			}
+			lead, err := db.SetLeadOrigin(r.Context(), id, *req.Origin)
+			switch {
+			case errors.Is(err, store.ErrNotFound):
+				writeError(w, http.StatusNotFound, err.Error())
+			case err != nil:
+				fail(w, err)
+			default:
+				writeJSON(w, http.StatusOK, lead)
+			}
+			return
+		}
 		switch {
 		case req.Contacted != nil && req.GetcontactName == nil && req.LeadType == nil:
 			lead, err = db.SetContacted(id, *req.Contacted)

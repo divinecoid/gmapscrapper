@@ -2,7 +2,14 @@
 
 const $ = (id) => document.getElementById(id);
 
-const view = { status: "all", phone: "all", search: "", page: 1 };
+const view = { status: "all", phone: "all", search: "", origin: "", page: 1 };
+const leadOrigins = ["Google Maps", "Business Meeting", "Expo", "Relasi", "Website", "Media Sosial", "Lainnya"];
+const roleNames = { admin: "Admin", consultant: "Business Consultant", viewer: "Viewer" };
+const pages = ["leads", "new-lead", "templates", "replies", "history-settings", "users"];
+let account = {};
+let conversation = null;
+const isAdmin = () => account.role === "admin";
+const canEdit = () => isAdmin() || account.role === "consultant";
 const PHONE_LABELS = { mobile: "HP", landline: "Kantor", other: "Lainnya" };
 let loadSeq = 0;
 let searchTimer = 0;
@@ -53,6 +60,13 @@ function message(id, text) {
 function showLogin(text) {
   $("app").hidden = true;
   $("login").hidden = false;
+  resetConversation();
+  account = {};
+  ++loadSeq;
+  $("users-list").replaceChildren();
+  $("users-form").reset();
+  $("new-lead-form").reset();
+  for (const id of ["users-error", "users-notice", "lead-create-error"]) message(id, "");
   renderRows([]); // data tidak boleh tertinggal di halaman
   ++templateSeq;
   ++historySession;
@@ -73,10 +87,15 @@ function showLogin(text) {
   $("username").focus();
 }
 
-function showApp(local) {
+function showApp(me) {
+  account = me;
+  $("account-name").textContent = me.username;
+  $("account-role").textContent = roleNames[me.role] || "";
+  for (const id of ["templates-menu", "history-settings-menu", "users-menu", "export-csv", "export-xlsx"]) $(id).hidden = !isAdmin();
+  $("new-lead-menu").hidden = !canEdit();
   $("login").hidden = true;
   $("app").hidden = false;
-  $("logout").hidden = local;
+  $("logout").hidden = me.local;
   showDashboardPage("leads");
 }
 
@@ -84,7 +103,7 @@ async function start() {
   try {
     const me = await (await api("/api/auth/me")).json();
     if (me.authenticated) {
-      showApp(me.local);
+      showApp(me);
       return;
     }
     showLogin(me.loginEnabled ? "" : "Login belum dikonfigurasi di server (ADMIN_PASSWORD).");
@@ -103,7 +122,7 @@ async function login(event) {
       password: $("password").value,
     }));
     $("password").value = "";
-    showApp(false);
+    showApp(await (await api("/api/auth/me")).json());
   } catch (err) {
     message("login-error", err.message);
   } finally {
@@ -160,6 +179,7 @@ function leadRow(lead) {
   const box = document.createElement("input");
   box.type = "checkbox";
   box.checked = Boolean(lead.contactedAt);
+  box.disabled = !canEdit();
   box.setAttribute("aria-label", `Sudah dihubungi: ${lead.name}`);
   box.addEventListener("change", () => setContacted(lead, box));
   label.append(box, lead.contactedAt ? "Sudah" : "Belum");
@@ -171,10 +191,17 @@ function leadRow(lead) {
   }
 
   const name = cell(row, "name");
-  const strong = document.createElement("strong");
-  strong.textContent = lead.name;
-  name.append(strong);
-  link(name, "Buka di Maps", lead.mapsUrl);
+  const title = document.createElement(canEdit() ? "button" : "strong");
+  title.textContent = lead.name;
+  if (canEdit()) {
+    title.type = "button";
+    title.className = "lead-conversation-link";
+    title.setAttribute("aria-label", "Lihat percakapan WhatsApp untuk " + lead.name);
+    title.addEventListener("click", () => openConversation(lead));
+  }
+  name.append(title);
+  if (lead.mapsUrl) link(name, "Buka di Maps", lead.mapsUrl);
+  cell(row, "lead-origin", "Asal lead").append(canEdit() ? originControl(lead) : lead.origin);
 
   cell(row, "address", "Alamat").append(lead.address || "-");
 
@@ -191,7 +218,7 @@ function leadRow(lead) {
       phone.append(badge);
     }
     // Hanya nomor HP; membuka chat tidak mengirim pesan dan tidak mengubah status.
-    if (lead.phoneType === "mobile") {
+    if (lead.phoneType === "mobile" && canEdit()) {
       const chat = document.createElement("a");
       chat.className = "wa";
       chat.dataset.leadId = lead.id;
@@ -209,7 +236,7 @@ function leadRow(lead) {
     phone.append("-");
   }
 
-  cell(row, "getcontact", "Nama Getcontact").append(getcontactInput(lead));
+  cell(row, "getcontact", "Nama Getcontact").append(canEdit() ? getcontactInput(lead) : (lead.getcontactName || "-"));
 
   const site = cell(row, "website", "Website");
   if (lead.website) link(site, lead.website, lead.website);
@@ -327,7 +354,7 @@ function saveName(lead, input) {
 
 function query(extra) {
   return new URLSearchParams({
-    status: view.status, phone: view.phone, q: view.search, ...extra,
+    status: view.status, phone: view.phone, origin: view.origin, q: view.search, ...extra,
   }).toString();
 }
 
@@ -354,10 +381,10 @@ async function load() {
       if (recent && seq <= recent.seq) lead.getcontactName = recent.name;
     }
     renderRows(data.items);
-    const unfiltered = view.status === "all" && view.phone === "all";
+    const unfiltered = view.status === "all" && view.phone === "all" && !view.origin;
     message("empty", data.items.length ? ""
       : view.search ? "Tidak ada lead yang cocok dengan pencarian."
-      : unfiltered ? "Belum ada data. Scrape lewat extension atau klik Import CSV."
+      : unfiltered ? "Belum ada lead."
       : "Tidak ada lead dengan saringan ini.");
     $("page-info").textContent = `Halaman ${view.page} dari ${pages} · ${data.total.toLocaleString("id-ID")} lead`;
     $("prev").disabled = view.page <= 1;
@@ -428,11 +455,18 @@ async function importFiles(files) {
 // ---------- Template WhatsApp ----------
 
 function showDashboardPage(page) {
-  for (const view of ["leads", "templates", "replies", "history-settings"]) {
+  if (!pages.includes(page) || $(page + "-menu").hidden) return;
+  for (const view of pages) {
     $(view + "-view").hidden = view !== page;
     $(view + "-menu").setAttribute("aria-pressed", String(view === page));
   }
-  $("import").hidden = page !== "leads";
+  $("import").hidden = page !== "leads" || !isAdmin();
+  $("add-lead").hidden = page !== "leads" || !canEdit();
+  $("page-title").textContent = $(page + "-menu").textContent.trim();
+  setMenu(false);
+  if (page === "leads") void load();
+  if (page === "users") void loadUsers();
+  if (page === "new-lead") $("lead-name").focus();
   if (page === "templates") void loadTemplates();
   if (page === "replies") void loadReplyStats();
   if (page === "history-settings") void loadHistorySettings();
@@ -630,7 +664,7 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden && !$("app").hidden && !$("leads-view").hidden) load();
 });
 
-start();
+
 
 function replyDuration(seconds) {
   if (seconds === null) return "—";
@@ -712,3 +746,234 @@ $("replies-menu").addEventListener("click", () => showDashboardPage("replies"));
 $("history-settings-menu").addEventListener("click", () => showDashboardPage("history-settings"));
 $("replies-refresh").addEventListener("click", loadReplyStats);
 $("history-settings-form").addEventListener("submit", saveHistorySettings);
+
+function setMenu(open) {
+  $("app").classList.toggle("menu-open", open);
+  $("menu-toggle").setAttribute("aria-expanded", String(open));
+}
+
+function originOptions() {
+  return leadOrigins.map((name) => new Option(name, name));
+}
+
+function originControl(lead) {
+  const input = document.createElement("select");
+  input.setAttribute("aria-label", "Asal lead " + lead.name);
+  input.replaceChildren(...originOptions());
+  input.value = lead.origin;
+  input.addEventListener("change", async () => {
+    input.disabled = true;
+    message("error", "");
+    try {
+      const result = await api("/api/leads/" + lead.id, json("PATCH", { origin: input.value }));
+      lead.origin = (await result.json()).origin;
+      await load();
+    } catch (error) {
+      input.value = lead.origin;
+      message("error", error.message);
+    } finally {
+      input.disabled = false;
+    }
+  });
+  return input;
+}
+
+async function createLead(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const current = account;
+  $("lead-create-submit").disabled = true;
+  message("lead-create-error", "");
+  try {
+    await api("/api/leads", json("POST", Object.fromEntries(new FormData(form))));
+    if (current !== account) return;
+    form.reset();
+    view.page = 1;
+    showDashboardPage("leads");
+    message("notice", "Lead berhasil disimpan.");
+  } catch (error) {
+    if (current === account) message("lead-create-error", error.message);
+  } finally {
+    $("lead-create-submit").disabled = false;
+  }
+}
+
+function userRow(user) {
+  const row = document.createElement("li");
+  const name = document.createElement("strong");
+  name.textContent = user.username;
+  const role = document.createElement("select");
+  role.setAttribute("aria-label", "Peran " + user.username);
+  role.replaceChildren(...Object.entries(roleNames).map(([key, value]) => new Option(value, key)));
+  role.value = user.role;
+  const label = document.createElement("label");
+  const active = document.createElement("input");
+  active.type = "checkbox";
+  active.checked = user.active;
+  label.append(active, " Aktif");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "secondary";
+  button.textContent = "Simpan";
+  const controls = [role, active, button];
+  const setDisabled = (disabled) => controls.forEach((control) => { control.disabled = disabled; });
+  setDisabled(user.username === account.username);
+  button.addEventListener("click", async () => {
+    const current = account;
+    setDisabled(true);
+    message("users-error", "");
+    message("users-notice", "");
+    try {
+      await api("/api/users/" + encodeURIComponent(user.username), json("PATCH", { role: role.value, active: active.checked }));
+      if (current === account) message("users-notice", "Akses " + user.username + " disimpan.");
+    } catch (error) {
+      if (current === account) message("users-error", error.message);
+    } finally {
+      setDisabled(false);
+    }
+  });
+  row.append(name, role, label, button);
+  return row;
+}
+
+async function loadUsers() {
+  const current = account;
+  message("users-error", "");
+  try {
+    const users = await (await api("/api/users")).json();
+    if (current === account) $("users-list").replaceChildren(...users.map(userRow));
+  } catch (error) {
+    if (current === account) message("users-error", error.message);
+  }
+}
+
+async function createUser(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const current = account;
+  $("users-create").disabled = true;
+  message("users-error", "");
+  message("users-notice", "");
+  try {
+    await api("/api/users", json("POST", Object.fromEntries(new FormData(form))));
+    if (current !== account) return;
+    form.reset();
+    message("users-notice", "Akun berhasil dibuat.");
+    await loadUsers();
+  } catch (error) {
+    if (current === account) message("users-error", error.message);
+  } finally {
+    $("users-create").disabled = false;
+  }
+}
+
+$("origin-filter").replaceChildren(new Option("Semua asal", ""), ...originOptions());
+$("lead-origin").replaceChildren(new Option("Pilih asal lead", ""), ...originOptions());
+$("origin-filter").addEventListener("change", (event) => {
+  view.origin = event.target.value;
+  view.page = 1;
+  void load();
+});
+$("menu-toggle").addEventListener("click", () => setMenu(!$("app").classList.contains("menu-open")));
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && $("app").classList.contains("menu-open")) {
+    setMenu(false);
+    $("menu-toggle").focus();
+  }
+});
+for (const id of ["users", "new-lead"]) $(id + "-menu").addEventListener("click", () => showDashboardPage(id));
+$("add-lead").addEventListener("click", () => showDashboardPage("new-lead"));
+$("lead-create-cancel").addEventListener("click", () => {
+  $("new-lead-form").reset();
+  message("lead-create-error", "");
+  showDashboardPage("leads");
+});
+$("new-lead-form").addEventListener("submit", createLead);
+$("users-form").addEventListener("submit", createUser);
+
+function resetConversation() {
+  conversation = null;
+  if ($("conversation").open) $("conversation").close();
+  $("conversation-messages").replaceChildren();
+  $("conversation-phone").textContent = "";
+  $("conversation-title").textContent = "Percakapan WhatsApp";
+  $("conversation-older").hidden = true;
+  message("conversation-error", "");
+  message("conversation-status", "");
+}
+
+function openConversation(lead) {
+  resetConversation();
+  conversation = { id: lead.id, before: "", busy: false };
+  $("conversation-title").textContent = lead.name;
+  $("conversation").showModal();
+  void loadConversation();
+}
+
+function chatBubble(msg) {
+  const item = document.createElement("li");
+  item.className = msg.outgoing ? "conversation-outgoing" : "conversation-incoming";
+  const meta = document.createElement("div");
+  meta.className = "conversation-meta";
+  const time = document.createElement("time");
+  time.dateTime = msg.sentAt;
+  time.textContent = formatTime(msg.sentAt);
+  meta.append(msg.outgoing ? "Business Consultant" : "Klien", time);
+  item.append(meta);
+  if (msg.kind === "media" || !msg.body) {
+    const kind = document.createElement("div");
+    kind.className = "muted";
+    kind.textContent = msg.kind === "media" ? "Lampiran WhatsApp" : "Pesan tanpa teks tersimpan";
+    item.append(kind);
+  }
+  if (msg.body) {
+    const body = document.createElement("div");
+    body.className = "conversation-body";
+    body.textContent = msg.body;
+    item.append(body);
+  }
+  return item;
+}
+
+async function loadConversation() {
+  const current = conversation;
+  if (!current || current.busy) return;
+  const before = current.before;
+  const scroll = $("conversation-scroll");
+  const older = $("conversation-older");
+  const messages = $("conversation-messages");
+  current.busy = true;
+  older.disabled = true;
+  message("conversation-error", "");
+  message("conversation-status", "Memuat percakapan...");
+  try {
+    const path = "/api/leads/" + current.id + "/conversation" + (before ? "?before=" + encodeURIComponent(before) : "");
+    const data = await (await api(path)).json();
+    if (conversation !== current) return;
+    $("conversation-title").textContent = data.name;
+    $("conversation-phone").textContent = data.phone || "";
+    const anchor = messages.firstElementChild;
+    const anchorTop = anchor?.getBoundingClientRect().top;
+    messages.prepend(...data.messages.map(chatBubble));
+    current.before = data.nextBefore || "";
+    older.hidden = !current.before;
+    message("conversation-status", messages.childElementCount ? "" : "Belum ada pesan WhatsApp tersimpan untuk nomor lead ini.");
+    if (anchor) scroll.scrollTop += anchor.getBoundingClientRect().top - anchorTop;
+    else scroll.scrollTop = scroll.scrollHeight;
+  } catch (error) {
+    if (conversation !== current) return;
+    message("conversation-status", "");
+    message("conversation-error", error.message);
+  } finally {
+    if (conversation === current) {
+      current.busy = false;
+      older.disabled = false;
+    }
+  }
+}
+
+$("conversation").addEventListener("close", () => {
+  if (!$("conversation").open) resetConversation();
+});
+$("conversation-older").addEventListener("click", loadConversation);
+start();

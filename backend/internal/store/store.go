@@ -4,7 +4,9 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -60,6 +62,9 @@ var migrations = []string{
 	whatsappTemplateSchema,
 	whatsappTemplateDefaultSchema,
 	seedWhatsAppTemplates,
+	dashboardUsersSchema,
+	leadOriginSchema,
+	`ALTER TABLE places ADD COLUMN IF NOT EXISTS origin lead_origin NOT NULL DEFAULT 'Google Maps'`,
 	whatsappHistorySettingsSchema,
 	`ALTER TABLE whatsapp_history_settings DROP COLUMN IF EXISTS enabled`,
 	whatsappHistorySchema,
@@ -159,6 +164,17 @@ func (s *Store) Has(mapsURL string) (bool, error) {
 // lama tidak diubah. CreatedAt diisi waktu sekarang kalau masih kosong
 // (diisi dari luar saat import data lama).
 func (s *Store) Insert(p scraper.Place) (saved scraper.Place, inserted bool, err error) {
+	if p.Origin == "" {
+		p.Origin = DefaultLeadOrigin
+	}
+	return s.insertPlace(p, false)
+}
+
+func (s *Store) CreateLead(p scraper.Place) (scraper.Place, bool, error) {
+	return s.insertPlace(p, true)
+}
+
+func (s *Store) insertPlace(p scraper.Place, allowMissingMaps bool) (saved scraper.Place, inserted bool, err error) {
 	p.Name = strings.TrimSpace(p.Name)
 	p.Address = strings.TrimSpace(p.Address)
 	p.Website = strings.TrimSpace(p.Website)
@@ -167,7 +183,10 @@ func (s *Store) Insert(p scraper.Place) (saved scraper.Place, inserted bool, err
 	if p.Name == "" {
 		return p, false, fmt.Errorf("%w: nama bisnis kosong", ErrInvalid)
 	}
-	if p.MapsURL == "" {
+	if !ValidLeadOrigin(p.Origin) {
+		return p, false, ErrInvalid
+	}
+	if p.MapsURL == "" && !allowMissingMaps {
 		return p, false, fmt.Errorf("%w: link Google Maps kosong", ErrInvalid)
 	}
 	if p.CreatedAt.IsZero() {
@@ -175,25 +194,35 @@ func (s *Store) Insert(p scraper.Place) (saved scraper.Place, inserted bool, err
 	}
 	p.CreatedAt = p.CreatedAt.UTC().Truncate(time.Second)
 
+	var key string
+	if p.MapsURL == "" {
+		var id [16]byte
+		if _, err := rand.Read(id[:]); err != nil {
+			return p, false, err
+		}
+		key = "manual:" + hex.EncodeToString(id[:])
+	} else {
+		key = scraper.PlaceKey(p.MapsURL)
+	}
 	identity := sql.NullString{String: identityKey(p)}
 	identity.Valid = identity.String != ""
 
 	ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)
 	defer cancel()
-	err = s.db.QueryRowContext(ctx, `
-		INSERT INTO places (place_key, identity_key, name, address, website, phone, maps_url, created_at, contacted_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+	saved, err = scanPlace(s.db.QueryRowContext(ctx, `
+		INSERT INTO places (place_key, identity_key, name, address, website, phone, maps_url, created_at, contacted_at, origin)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		ON CONFLICT DO NOTHING
-		RETURNING id, lead_type`,
-		scraper.PlaceKey(p.MapsURL), identity, p.Name, p.Address, p.Website, p.Phone, p.MapsURL,
-		p.CreatedAt, p.ContactedAt).Scan(&p.ID, &p.LeadType)
+		RETURNING `+columns,
+		key, identity, p.Name, p.Address, p.Website, p.Phone, p.MapsURL,
+		p.CreatedAt, p.ContactedAt, p.Origin))
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, false, nil
 	}
 	if err != nil {
 		return p, false, err
 	}
-	return p, true, nil
+	return saved, true, nil
 }
 
 // Jenis nomor telepon untuk menyaring daftar lead.
@@ -216,12 +245,12 @@ const phoneType = `CASE
 END`
 
 // columns dan scanPlace harus berurutan sama.
-const columns = `id, name, address, website, phone, maps_url, created_at, contacted_at, getcontact_name, lead_type, ` + phoneType
+const columns = `id, name, address, website, phone, maps_url, created_at, contacted_at, getcontact_name, lead_type, origin, ` + phoneType
 
 func scanPlace(row interface{ Scan(...any) error }) (scraper.Place, error) {
 	var p scraper.Place
 	err := row.Scan(&p.ID, &p.Name, &p.Address, &p.Website, &p.Phone, &p.MapsURL, &p.CreatedAt, &p.ContactedAt,
-		&p.GetcontactName, &p.LeadType, &p.PhoneType)
+		&p.GetcontactName, &p.LeadType, &p.Origin, &p.PhoneType)
 	p.CreatedAt = p.CreatedAt.UTC()
 	if p.ContactedAt != nil {
 		utc := p.ContactedAt.UTC()
@@ -268,6 +297,7 @@ type Filter struct {
 	Search   string // dicari di nama, alamat, dan telepon
 	Phone    string // PhoneAll atau salah satu jenis nomor
 	LeadType string // kosong berarti semua tipe
+	Origin   string // kosong berarti semua asal
 	Limit    int    // 0 berarti semua
 	Offset   int
 }
@@ -293,9 +323,10 @@ func (s *Store) List(f Filter) ([]scraper.Place, error) {
 		               OR ($2 = 'new' AND contacted_at IS NULL))
 		  AND ($3 = '' OR $3 = `+phoneType+`)
 		  AND ($4 = '' OR lead_type = $4)
+ AND ($7 = '' OR origin::text = $7)
 		ORDER BY created_at DESC, id DESC
 		LIMIT NULLIF($5::int, 0) OFFSET $6`,
-		searchPattern(f.Search), f.Status, f.Phone, f.LeadType, f.Limit, f.Offset)
+		searchPattern(f.Search), f.Status, f.Phone, f.LeadType, f.Limit, f.Offset, f.Origin)
 }
 
 // Counts adalah jumlah lead untuk tiap pilihan saringan.
@@ -318,8 +349,8 @@ func (s *Store) Counts(f Filter) (Counts, error) {
 	defer cancel()
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT contacted_at IS NOT NULL, `+phoneType+`, COUNT(*)
-		FROM places WHERE `+searchCondition+` AND ($2 = '' OR lead_type = $2)
-		GROUP BY 1, 2`, searchPattern(f.Search), f.LeadType)
+		FROM places WHERE `+searchCondition+` AND ($2 = '' OR lead_type = $2) AND ($3 = '' OR origin::text = $3)
+		GROUP BY 1, 2`, searchPattern(f.Search), f.LeadType, f.Origin)
 	if err != nil {
 		return c, err
 	}

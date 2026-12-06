@@ -234,7 +234,9 @@ func New(m *Manager, cfg Config) http.Handler {
 	registerWhatsAppTemplates(mux, m.store)
 	registerWhatsAppHistory(mux, m.store)
 	login := newAuth(cfg.AdminUser, cfg.AdminPassword)
+	login.db = m.store
 	login.register(mux, cfg.Token == "")
+	login.registerDashboardUsers(mux)
 	// Halaman dashboard. Isinya publik; datanya hanya lewat API di atas.
 	mux.Handle("GET /", web.Handler())
 
@@ -298,7 +300,7 @@ var publicAPI = map[string]bool{
 
 // guard membatasi akses ke dashboard, extension, dan tool seperti curl. Tanpa
 // ini, website mana pun yang sedang dibuka bisa menyuruh server scraping.
-func guard(token string, login *auth, next http.Handler) http.Handler {
+func guard(token string, login *auth, next *http.ServeMux) http.Handler {
 	want := sha256.Sum256([]byte("Bearer " + token))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		secureHeaders(w, r)
@@ -329,19 +331,25 @@ func guard(token string, login *auth, next http.Handler) http.Handler {
 		}
 		// Dibandingkan lewat hash dengan waktu konstan.
 		got := sha256.Sum256([]byte(r.Header.Get("Authorization")))
-		if subtle.ConstantTimeCompare(got[:], want[:]) == 1 || login.validSession(extensionSession(r), true) {
+		if subtle.ConstantTimeCompare(got[:], want[:]) == 1 {
 			next.ServeHTTP(w, r)
 			return
 		}
-		if !login.loggedIn(r) {
+		user := login.requestUser(r)
+		if !user.Active {
 			writeError(w, http.StatusUnauthorized, "token API salah, atau belum login")
 			return
 		}
 		// Cookie terkirim otomatis oleh browser, jadi request yang mengubah data
 		// wajib datang dari halaman ini sendiri. SameSite saja tidak cukup:
 		// subdomain lain dianggap satu situs.
-		if r.Method != http.MethodGet && r.Method != http.MethodHead && !sameOrigin(r) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && login.sessionUser(extensionSession(r), true) == "" && !sameOrigin(r) {
 			writeError(w, http.StatusForbidden, "origin tidak diizinkan")
+			return
+		}
+		_, pattern := next.Handler(r)
+		if !roleAllowed(user.Role, r.Method, pattern) {
+			writeError(w, http.StatusForbidden, "Peran akun tidak memiliki akses.")
 			return
 		}
 		next.ServeHTTP(w, r)

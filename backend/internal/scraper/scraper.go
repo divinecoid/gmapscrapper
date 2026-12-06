@@ -34,6 +34,7 @@ type Place struct {
 	// GetcontactName adalah nama pemilik nomor menurut Getcontact, diisi
 	// manual lewat dashboard.
 	GetcontactName string `json:"getcontactName"`
+	Origin         string `json:"origin"`
 	LeadType       string `json:"leadType"`
 }
 
