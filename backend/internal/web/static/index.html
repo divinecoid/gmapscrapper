@@ -6,6 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Leads</title>
   <link rel="icon" href="data:,">
+  <script src="appearance.js"></script>
   <link rel="stylesheet" href="app.css">
   <script src="app.js" defer></script>
 </head>
@@ -94,7 +95,17 @@
     </main>
 
     <main id="history-settings-view" class="content" hidden>
-      <h2>Pengaturan Riwayat WhatsApp</h2>
+      <section class="template-form appearance-settings" aria-labelledby="appearance-title">
+        <h2 id="appearance-title">Tampilan</h2>
+        <label for="dashboard-appearance">Tema warna</label>
+        <select id="dashboard-appearance">
+          <option value="system">Ikuti sistem</option>
+          <option value="light">Terang</option>
+          <option value="dark">Gelap</option>
+        </select>
+      </section>
+      <section id="history-retention-settings" hidden aria-labelledby="history-retention-title">
+      <h2 id="history-retention-title">Riwayat WhatsApp</h2>
       <p id="history-settings-notice" class="notice" role="status" hidden></p>
       <p id="history-settings-error" class="error" role="alert" hidden></p>
       <form id="history-settings-form" class="template-form">
@@ -110,6 +121,7 @@
         <p class="muted">Saat disimpan, pesan yang melewati batas langsung dihapus. Server juga membersihkannya otomatis setiap jam.</p>
         <div class="actions"><button type="submit" id="history-settings-save" disabled>Simpan dan bersihkan</button></div>
       </form>
+      </section>
     </main>
 
     <main id="leads-view" class="content">

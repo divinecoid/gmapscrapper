@@ -57,32 +57,40 @@ func (s *Store) LeadConversation(ctx context.Context, id int64, before string) (
 		return out, nil
 	}
 
+	cursorChat, cursorMessage, hasCursor := strings.Cut(before, "/")
+	if before != "" && !hasCursor {
+		cursorChat, cursorMessage = chat, before
+	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT message_id, outgoing, sent_at, body, kind
+		SELECT chat_id, message_id, outgoing, sent_at, body, kind
 		FROM whatsapp_history CROSS JOIN whatsapp_history_settings
-		WHERE chat_id=$1 AND sent_at >= `+whatsappCutoff+`
-		  AND ($2 = '' OR (sent_at, bubble_order, message_id) < (
-			SELECT sent_at, bubble_order, message_id FROM whatsapp_history WHERE chat_id=$1 AND message_id=$2
+		WHERE chat_id IN ($1, (SELECT chat_id FROM whatsapp_chat_phones WHERE phone_chat=$1)) AND sent_at >= `+whatsappCutoff+`
+		  AND ($2 = '' OR (sent_at, bubble_order, chat_id, message_id) < (
+			SELECT sent_at, bubble_order, chat_id, message_id FROM whatsapp_history WHERE chat_id=$2 AND message_id=$3
+            AND chat_id IN ($1, (SELECT chat_id FROM whatsapp_chat_phones WHERE phone_chat=$1))
 		  ))
-		ORDER BY sent_at DESC, bubble_order DESC, message_id DESC
-		LIMIT $3`, chat, before, leadConversationPageSize+1)
+		ORDER BY sent_at DESC, bubble_order DESC, chat_id DESC, message_id DESC
+		LIMIT $4`, chat, cursorChat, cursorMessage, leadConversationPageSize+1)
 	if err != nil {
 		return out, err
 	}
 	defer rows.Close()
+	var oldestChat string
 	for rows.Next() {
+		var messageChat string
 		var message WhatsAppMessage
-		if err := rows.Scan(&message.ID, &message.Outgoing, &message.SentAt, &message.Body, &message.Kind); err != nil {
+		if err := rows.Scan(&messageChat, &message.ID, &message.Outgoing, &message.SentAt, &message.Body, &message.Kind); err != nil {
 			return out, err
 		}
+		if len(out.Messages) == leadConversationPageSize {
+			out.NextBefore = oldestChat + "/" + out.Messages[len(out.Messages)-1].ID
+			break
+		}
+		oldestChat = messageChat
 		out.Messages = append(out.Messages, message)
 	}
 	if err := rows.Err(); err != nil {
 		return out, err
-	}
-	if len(out.Messages) > leadConversationPageSize {
-		out.Messages = out.Messages[:leadConversationPageSize]
-		out.NextBefore = out.Messages[len(out.Messages)-1].ID
 	}
 	slices.Reverse(out.Messages)
 	return out, nil

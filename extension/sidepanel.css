@@ -152,3 +152,5 @@ progress { width: 100%; accent-color: var(--accent); }
 #results strong { margin-left: 2px; }
 #results div { margin-top: 2px; color: var(--muted); }
 #results a { color: var(--accent); }
+
+.history-diagnostics { margin-top: 14px; }

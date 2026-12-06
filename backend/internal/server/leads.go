@@ -72,7 +72,7 @@ func registerLeads(mux *http.ServeMux, db *store.Store) {
 			return
 		}
 		before := r.URL.Query().Get("before")
-		if len(before) > 200 || strings.ContainsRune(before, 0) {
+		if len(before) > 240 || strings.ContainsRune(before, 0) {
 			writeError(w, http.StatusBadRequest, "Penanda pesan tidak valid.")
 			return
 		}

@@ -91,7 +91,8 @@ function showApp(me) {
   account = me;
   $("account-name").textContent = me.username;
   $("account-role").textContent = roleNames[me.role] || "";
-  for (const id of ["templates-menu", "history-settings-menu", "users-menu", "export-csv", "export-xlsx"]) $(id).hidden = !isAdmin();
+  for (const id of ["templates-menu", "users-menu", "export-csv", "export-xlsx"]) $(id).hidden = !isAdmin();
+  $("history-retention-settings").hidden = !isAdmin();
   $("new-lead-menu").hidden = !canEdit();
   $("login").hidden = true;
   $("app").hidden = false;
@@ -469,7 +470,7 @@ function showDashboardPage(page) {
   if (page === "new-lead") $("lead-name").focus();
   if (page === "templates") void loadTemplates();
   if (page === "replies") void loadReplyStats();
-  if (page === "history-settings") void loadHistorySettings();
+  if (page === "history-settings" && isAdmin()) void loadHistorySettings();
 }
 
 function renderDefaultTemplate() {

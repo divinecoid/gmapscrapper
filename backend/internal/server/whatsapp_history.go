@@ -13,6 +13,8 @@ import (
 	"gmapscraper/internal/store"
 )
 
+var whatsappInternationalPhone = regexp.MustCompile(`^[1-9][0-9]{6,14}$`)
+
 var whatsappDirectChat = regexp.MustCompile(`^[0-9]{1,30}@(c\.us|s\.whatsapp\.net|lid)$`)
 
 func registerWhatsAppHistory(mux *http.ServeMux, db *store.Store) {
@@ -49,6 +51,7 @@ func registerWhatsAppHistory(mux *http.ServeMux, db *store.Store) {
 	mux.HandleFunc("POST /api/whatsapp-history/messages", func(w http.ResponseWriter, r *http.Request) {
 		var batch struct {
 			Chat     string                  `json:"chat"`
+			Phone    string                  `json:"phone"`
 			Messages []store.WhatsAppMessage `json:"messages"`
 		}
 		if !decodeJSONBody(w, r, &batch, 4<<20) {
@@ -69,7 +72,15 @@ func registerWhatsAppHistory(mux *http.ServeMux, db *store.Store) {
 			}
 		}
 		batch.Chat = strings.ReplaceAll(batch.Chat, "@s.whatsapp.net", "@c.us")
-		if err := db.SaveWhatsAppHistory(r.Context(), batch.Chat, batch.Messages); err != nil {
+		phoneChat := ""
+		if batch.Phone != "" {
+			if !strings.HasSuffix(batch.Chat, "@lid") || !whatsappInternationalPhone.MatchString(batch.Phone) {
+				writeError(w, http.StatusBadRequest, "Nomor chat WhatsApp tidak valid.")
+				return
+			}
+			phoneChat = batch.Phone + "@c.us"
+		}
+		if err := db.SaveWhatsAppCapture(r.Context(), batch.Chat, phoneChat, batch.Messages); err != nil {
 			fail(w)
 			return
 		}

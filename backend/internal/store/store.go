@@ -68,6 +68,7 @@ var migrations = []string{
 	whatsappHistorySettingsSchema,
 	`ALTER TABLE whatsapp_history_settings DROP COLUMN IF EXISTS enabled`,
 	whatsappHistorySchema,
+	`CREATE TABLE IF NOT EXISTS whatsapp_chat_phones (chat_id TEXT PRIMARY KEY, phone_chat TEXT NOT NULL UNIQUE)`,
 	`INSERT INTO whatsapp_history_settings DEFAULT VALUES ON CONFLICT DO NOTHING`,
 	`CREATE INDEX IF NOT EXISTS whatsapp_history_sent_at ON whatsapp_history(sent_at)`,
 	`CREATE INDEX IF NOT EXISTS whatsapp_history_chat_order ON whatsapp_history(chat_id, sent_at, bubble_order)`,

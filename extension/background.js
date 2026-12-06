@@ -65,10 +65,12 @@ async function whatsappHistory(message) {
     }
     if (message.origin !== origin) return { available: false };
     const response = await request(origin, path + "/messages",
-      json("POST", { chat: message.chat, messages: message.messages }));
+      json("POST", { chat: message.chat, ...(message.phone && { phone: message.phone }), messages: message.messages }));
     return response.json();
   } catch (error) {
-    if (error.status === 401 || error.status === 403 || error.status === 404) return { available: false };
+    if (error.status === 401) return { available: false, error: "Masuk kembali di ekstensi. Sesi situs dan sesi ekstensi terpisah." };
+    if (error.status === 403) return { available: false, error: "Peran akun tidak memiliki akses sinkronisasi WhatsApp." };
+    if (error.status === 404) return { available: false, error: "Server belum menyediakan API riwayat WhatsApp." };
     throw error;
   }
 }
@@ -97,7 +99,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     return;
   }
 
-  work.then(reply, (err) => reply({ error: err.message }));
+  work.then(reply, (err) => reply({ error: err.message, status: err.status }));
   return true;
 });
 

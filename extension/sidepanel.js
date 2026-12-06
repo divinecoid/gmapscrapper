@@ -25,6 +25,27 @@ function showError(message) {
 
 // ---------- Pengaturan ----------
 
+$("history-check").addEventListener("click", async () => {
+  const button = $("history-check");
+  const status = $("history-diagnostic-status");
+  button.disabled = true;
+  status.hidden = false;
+  status.textContent = "Mengecek tab WhatsApp Web...";
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.url?.startsWith("https://web.whatsapp.com/")) {
+      status.textContent = "Buka tab WhatsApp Web, lalu cek sinkronisasi lagi.";
+      return;
+    }
+    const report = await chrome.tabs.sendMessage(tab.id, { type: "whatsapp-history-status" }, { frameId: 0 });
+    status.textContent = [report?.status, report?.detail].filter(Boolean).join(" ");
+  } catch {
+    status.textContent = "Muat ulang tab WhatsApp Web setelah memperbarui ekstensi.";
+  } finally {
+    button.disabled = false;
+  }
+});
+
 const appearance = $("appearance");
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 const appearanceOptions = new Set(["system", "light", "dark"]);

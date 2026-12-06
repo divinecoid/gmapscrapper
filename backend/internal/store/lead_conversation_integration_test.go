@@ -33,11 +33,20 @@ func TestLeadConversationPagination(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(newest.Messages) != 50 || newest.Messages[0].ID != "1" || newest.Messages[49].ID != "50" || newest.NextBefore != "1" {
+	if len(newest.Messages) != 50 || newest.Messages[0].ID != "1" || newest.Messages[49].ID != "50" || newest.NextBefore != "6281234567890@c.us/1" {
 		t.Fatalf("unexpected first page: len=%d cursor=%q", len(newest.Messages), newest.NextBefore)
 	}
 	older, err := db.LeadConversation(ctx, lead.ID, newest.NextBefore)
 	if err != nil || len(older.Messages) != 1 || older.Messages[0].ID != "0" || older.NextBefore != "" {
 		t.Fatalf("unexpected second page: %+v (%v)", older, err)
+	}
+	if err := db.SaveWhatsAppCapture(ctx, "12345@lid", "6281234567890@c.us", []store.WhatsAppMessage{
+		{ID: "linked", SentAt: at.Add(time.Second), Body: "matched", Kind: "text"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	linked, err := db.LeadConversation(ctx, lead.ID, "")
+	if err != nil || len(linked.Messages) != 50 || linked.Messages[49].ID != "linked" {
+		t.Fatalf("linked chat should appear in lead conversation: %+v (%v)", linked, err)
 	}
 }

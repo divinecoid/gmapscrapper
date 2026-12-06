@@ -92,6 +92,10 @@ func (s *Store) PruneWhatsAppHistory(ctx context.Context) error {
 }
 
 func (s *Store) SaveWhatsAppHistory(ctx context.Context, chat string, messages []WhatsAppMessage) error {
+	return s.SaveWhatsAppCapture(ctx, chat, "", messages)
+}
+
+func (s *Store) SaveWhatsAppCapture(ctx context.Context, chat, phoneChat string, messages []WhatsAppMessage) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -105,6 +109,13 @@ func (s *Store) SaveWhatsAppHistory(ctx context.Context, chat string, messages [
 	}
 	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, chat); err != nil {
 		return err
+	}
+
+	if phoneChat != "" {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO whatsapp_chat_phones(chat_id, phone_chat)
+			VALUES ($1, $2) ON CONFLICT DO NOTHING`, chat, phoneChat); err != nil {
+			return err
+		}
 	}
 
 	// Existing bubbles anchor late arrivals and history loaded by scrolling.
