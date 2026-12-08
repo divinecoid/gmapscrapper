@@ -37,7 +37,7 @@ func roleAllowed(role, method, pattern string) bool {
 	switch pattern {
 	case "GET /api/leads/{id}/conversation", "POST /api/leads", "PATCH /api/leads/{id}", "POST /api/leads/{id}/complete-whatsapp-intro", "POST /api/leads/{id}/record-contact",
 		"GET /api/whatsapp-templates", "GET /api/whatsapp-history/settings", "POST /api/whatsapp-history/messages",
-		"GET /api/places", "GET /api/jobs/current":
+		"GET /api/places", "GET /api/jobs/current", "GET /api/jobs/stream":
 		return true
 	}
 	return false

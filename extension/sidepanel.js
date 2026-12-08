@@ -9,8 +9,9 @@ const SETTING_FIELDS = ["queries", "max", "concurrency", "server-url"];
 let area = null; // area peta yang dipakai untuk pencarian, atau null
 let online = false;
 let running = false;
+let draining = false;
 let shownJobId = "";
-let refreshTimer = 0;
+let streamAbort;
 let refreshSeq = 0;
 let signingIn = false;
 const origin = () => serverOrigin($("server-url").value);
@@ -186,9 +187,10 @@ function renderDatabase({ total, database }) {
   $("db-path").textContent = database;
 }
 
-function renderJob(job) {
+function renderJob(job, next = 0, more = false) {
   $("job").hidden = !job;
   running = job?.status === "running";
+  draining = more;
   updateButtons();
   if (!job) {
     shownJobId = "";
@@ -202,7 +204,9 @@ function renderJob(job) {
   }
   // Hanya tambahkan hasil baru supaya posisi scroll tidak loncat.
   const list = $("results");
-  list.append(...job.results.slice(list.children.length).map(resultItem));
+  const results = job.results ?? [];
+  const offset = next - results.length;
+  list.append(...results.slice(list.children.length - offset).map(resultItem));
 
   $("message").textContent = job.message;
   const progress = $("progress");
@@ -218,7 +222,7 @@ function renderJob(job) {
     progress.removeAttribute("value"); // animasi "sedang mencari"
   }
   const counts = [
-    `Disimpan ${job.results.length}`,
+    `Disimpan ${next}`,
     `Duplikat dilewati ${job.skipped}`,
     `Gagal ${job.failed}`,
   ];
@@ -232,7 +236,7 @@ function renderJob(job) {
 }
 
 function updateButtons() {
-  $("start").disabled = !online || running;
+  $("start").disabled = !online || running || draining;
   $("stop").disabled = !online || !running;
 }
 
@@ -251,15 +255,7 @@ async function loadState() {
   const account = await (await api("/api/auth/me")).json();
   if (!account.authenticated) return { account };
   const health = await (await api("/api/health")).json();
-  const database = await (await api("/api/places")).json();
-  // 404 berarti belum ada job.
-  const job = await api("/api/jobs/current")
-    .then((res) => res.json())
-    .catch((err) => {
-      if (err.status === 404) return null;
-      throw err;
-    });
-  return { account, health, database, job };
+  return { account, health };
 }
 
 function showAccount(account) {
@@ -270,9 +266,62 @@ function showAccount(account) {
   companion.setAccess(signedIn, account?.leadTypes === true, account?.leadTypeFilter === true);
 }
 
-// Satu loop polling: cepat saat job berjalan, santai saat diam.
+async function refreshDatabase(signal) {
+  try {
+    const database = await (await api("/api/places", { signal })).json();
+    if (!signal.aborted) renderDatabase(database);
+  } catch {
+    if (!signal.aborted) $("db-total").textContent = "Total database belum bisa dimuat.";
+  }
+}
+
+async function watchJobs(signal) {
+  let retryDelay = 1000;
+  while (!signal.aborted) {
+    try {
+      const query = new URLSearchParams({ job: shownJobId, after: $("results").children.length });
+      const response = await api(`/api/jobs/stream?${query}`, { signal });
+      if (!response.headers.get("Content-Type")?.startsWith("application/x-ndjson")) {
+        const error = new Error("Perbarui backend agar mendukung pengiriman hasil scraping per 50 data.");
+        error.status = 404;
+        throw error;
+      }
+      let buffer = "";
+      for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
+        if (signal.aborted) return;
+        buffer += chunk;
+        const lines = buffer.split("\n");
+        buffer = lines.pop();
+        for (const line of lines) {
+          const { job, next, more } = JSON.parse(line);
+          const finished = (running || draining) && job?.id === shownJobId &&
+            job.status !== "running" && !more;
+          renderJob(job, next, more);
+          setStatus("Server aktif");
+          if (finished) void refreshDatabase(signal);
+          retryDelay = 1000;
+        }
+      }
+    } catch (error) {
+      if (signal.aborted) return;
+      if (error.status === 401) {
+        void refresh();
+        return;
+      }
+      if (error.status === 403 || error.status === 404) {
+        setStatus("Scraping tidak tersedia", error.message);
+        return;
+      }
+    }
+    if (signal.aborted) return;
+    setStatus("Menyambung ulang", "Koneksi hasil scraping terputus.");
+    await new Promise((resolve) => setTimeout(resolve, retryDelay));
+    retryDelay = Math.min(retryDelay * 2, 30000);
+  }
+}
+
 async function refresh() {
-  clearTimeout(refreshTimer);
+  streamAbort?.abort();
   const seq = ++refreshSeq;
   let state;
   let failure;
@@ -288,9 +337,10 @@ async function refresh() {
   if (state?.account.authenticated) {
     showAccount(state.account);
     $("show-browser-row").hidden = !state.health.showBrowser;
-    renderDatabase(state.database);
-    setStatus("Server aktif");
-    renderJob(state.job);
+    setStatus("Menghubungkan", "Memuat status scraping...");
+    streamAbort = new AbortController();
+    void refreshDatabase(streamAbort.signal);
+    void watchJobs(streamAbort.signal);
   } else if (state?.account || failure?.status === 401) {
     const account = state?.account || { authenticated: false, extensionLogin: true };
     showAccount(account);
@@ -311,7 +361,6 @@ async function refresh() {
     showAccount(null);
     setStatus("Cek alamat", failure.message);
   }
-  refreshTimer = setTimeout(refresh, running && online ? 1500 : 4000);
 }
 
 // ---------- Aksi ----------
@@ -336,8 +385,8 @@ async function start(event) {
     });
   } catch (err) {
     showError(err.message);
+    updateButtons();
   }
-  await refresh();
 }
 
 async function stop() {
@@ -347,8 +396,8 @@ async function stop() {
     await api("/api/jobs/current/stop", { method: "POST" });
   } catch (err) {
     showError(err.message);
+    updateButtons();
   }
-  await refresh();
 }
 
 $("form").addEventListener("submit", start);
@@ -365,6 +414,7 @@ $("area-clear").addEventListener("click", () => {
 });
 $("server-url").addEventListener("change", async () => {
   refreshSeq += 1;
+  streamAbort?.abort();
   showError("");
   showAccount(null);
   await saveSettings();
@@ -390,6 +440,7 @@ $("login").addEventListener("submit", async (event) => {
   }
 });
 $("logout").addEventListener("click", async () => {
+  streamAbort?.abort();
   $("logout").disabled = true;
   try {
     await logout(origin());

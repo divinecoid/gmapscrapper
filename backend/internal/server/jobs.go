@@ -42,6 +42,14 @@ type Job struct {
 
 var errBusy = errors.New("masih ada proses yang berjalan")
 
+const resultBatchSize = 50
+
+type jobBatch struct {
+	Job  *Job `json:"job"`
+	Next int  `json:"next"`
+	More bool `json:"more"`
+}
+
 // Manager menjalankan satu job dalam satu waktu dan menyimpan job terakhir.
 // Semua data hasil scraping disimpan ke database.
 type Manager struct {
@@ -52,13 +60,14 @@ type Manager struct {
 	job      *Job
 	cancel   context.CancelFunc
 	done     chan struct{}
+	changed  chan struct{}
 	stopped  bool
 	storeErr error // database gagal; job dibatalkan
 }
 
 // NewManager membuat Manager.
 func NewManager(run RunFunc, db *store.Store) *Manager {
-	return &Manager{run: run, store: db}
+	return &Manager{run: run, store: db, changed: make(chan struct{})}
 }
 
 // Start memulai job baru di background.
@@ -71,7 +80,7 @@ func (m *Manager) Start(opt scraper.Options) (Job, error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	job := &Job{
-		ID:       time.Now().Format("20060102-150405.000"),
+		ID:       time.Now().Format("20060102-150405.000000000"),
 		Queries:  slices.Clone(opt.Queries),
 		Status:   StatusRunning,
 		Message:  "Memulai...",
@@ -80,6 +89,7 @@ func (m *Manager) Start(opt scraper.Options) (Job, error) {
 	}
 	m.job, m.cancel, m.stopped, m.storeErr = job, cancel, false, nil
 	m.done = make(chan struct{})
+	m.notifyLocked()
 
 	opt.Known = func(mapsURL string) bool {
 		has, err := m.store.Has(mapsURL)
@@ -128,6 +138,43 @@ func (m *Manager) execute(ctx context.Context, cancel context.CancelFunc, job *J
 		}
 	}
 	log.Printf("job %s: %s (%s)", job.ID, job.Status, job.Message)
+	m.notifyLocked()
+}
+
+func (m *Manager) notifyLocked() {
+	close(m.changed)
+	m.changed = make(chan struct{})
+}
+
+// nextBatch reads a bounded snapshot and returns the notification channel
+// under the same lock so a subscriber cannot miss a result or job transition.
+func (m *Manager) nextBatch(id string, offset int, status string, initial bool) (*jobBatch, <-chan struct{}) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if m.job == nil {
+		if initial {
+			return &jobBatch{}, m.changed
+		}
+		return nil, m.changed
+	}
+	job := *m.job
+	if id != job.ID || offset > len(job.Results) {
+		offset = 0
+	}
+	available := len(job.Results) - offset
+	if !initial && id == job.ID && status == job.Status && available < resultBatchSize &&
+		(job.Status == StatusRunning || available == 0) {
+		return nil, m.changed
+	}
+	next := offset
+	if available >= resultBatchSize || job.Status != StatusRunning {
+		next += min(available, resultBatchSize)
+	}
+	more := job.Status != StatusRunning && next < len(job.Results)
+	job.Results = slices.Clone(job.Results[offset:next:next])
+	job.Warnings = slices.Clone(job.Warnings)
+	return &jobBatch{Job: &job, Next: next, More: more}, m.changed
 }
 
 // Current mengembalikan job terakhir.
@@ -209,6 +256,9 @@ func (e *jobEvents) Result(p scraper.Place) {
 			j.Skipped++
 		default:
 			j.Results = append(j.Results, saved)
+			if len(j.Results)%resultBatchSize == 0 {
+				e.m.notifyLocked()
+			}
 		}
 	})
 }

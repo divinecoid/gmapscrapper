@@ -165,6 +165,7 @@ func New(m *Manager, cfg Config) http.Handler {
 		maskLeadPhones(job.Results)
 		writeJSON(w, http.StatusOK, job)
 	})
+	mux.HandleFunc("GET /api/jobs/stream", m.streamJobs)
 
 	mux.HandleFunc("POST /api/jobs/current/stop", func(w http.ResponseWriter, _ *http.Request) {
 		if !m.Stop() {
