@@ -95,6 +95,15 @@ func (s *Store) SaveWhatsAppHistory(ctx context.Context, chat string, messages [
 	return s.SaveWhatsAppCapture(ctx, chat, "", messages)
 }
 
+const leadWhatsAppPhoneMatch = `p.phone ~ '^[[:space:]]*[+]?[0-9][0-9 ().-]*[[:space:]]*$'`
+
+const leadWhatsAppChat = `CASE
+			WHEN btrim(p.phone) LIKE '+%' THEN regexp_replace(p.phone, '[^0-9]', '', 'g')
+			WHEN btrim(p.phone) LIKE '00%' THEN substr(regexp_replace(p.phone, '[^0-9]', '', 'g'), 3)
+			WHEN btrim(p.phone) LIKE '0%' THEN '62' || substr(regexp_replace(p.phone, '[^0-9]', '', 'g'), 2)
+			ELSE regexp_replace(p.phone, '[^0-9]', '', 'g')
+		  END || '@c.us'`
+
 func (s *Store) SaveWhatsAppCapture(ctx context.Context, chat, phoneChat string, messages []WhatsAppMessage) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -156,6 +165,22 @@ func (s *Store) SaveWhatsAppCapture(ctx context.Context, chat, phoneChat string,
 			return err
 		}
 		previous = message
+	}
+	// Use the latest outgoing message, including captures retried after a phone mapping is learned.
+	// GREATEST preserves manual follow-ups and prevents backfill from moving the timestamp backwards.
+	if _, err := tx.ExecContext(ctx, `
+		WITH target AS (
+			SELECT COALESCE((SELECT phone_chat FROM whatsapp_chat_phones WHERE chat_id=$1),
+			                CASE WHEN $1 LIKE '%@c.us' THEN $1 END) AS phone_chat,
+			       MAX(sent_at) AS sent_at
+			FROM whatsapp_history WHERE chat_id=$1 AND outgoing AND sent_at >= $2
+		)
+		UPDATE places AS p SET last_contacted_at = target.sent_at
+		FROM target
+		WHERE target.sent_at > COALESCE(p.last_contacted_at, '-infinity'::timestamptz)
+		  AND `+leadWhatsAppPhoneMatch+`
+		  AND `+leadWhatsAppChat+` = target.phone_chat`, chat, cutoff); err != nil {
+		return err
 	}
 	return tx.Commit()
 }

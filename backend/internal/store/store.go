@@ -44,6 +44,7 @@ var migrations = []string{
 	schema,
 	// NULL berarti belum dihubungi.
 	`ALTER TABLE places ADD COLUMN IF NOT EXISTS contacted_at TIMESTAMPTZ`,
+
 	// Diisi manual lewat dashboard.
 	`ALTER TABLE places ADD COLUMN IF NOT EXISTS getcontact_name TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE places ADD COLUMN IF NOT EXISTS lead_type TEXT NOT NULL DEFAULT 'PENDING'`,
@@ -72,6 +73,27 @@ var migrations = []string{
 	`INSERT INTO whatsapp_history_settings DEFAULT VALUES ON CONFLICT DO NOTHING`,
 	`CREATE INDEX IF NOT EXISTS whatsapp_history_sent_at ON whatsapp_history(sent_at)`,
 	`CREATE INDEX IF NOT EXISTS whatsapp_history_chat_order ON whatsapp_history(chat_id, sent_at, bubble_order)`,
+	`DO $$
+	BEGIN
+		IF NOT EXISTS (
+			SELECT 1 FROM pg_attribute WHERE attrelid = 'places'::regclass AND attname = 'last_contacted_at' AND NOT attisdropped
+		) THEN
+			ALTER TABLE places ADD COLUMN last_contacted_at TIMESTAMPTZ;
+			UPDATE places SET last_contacted_at = contacted_at WHERE contacted_at IS NOT NULL;
+			WITH latest AS (
+				SELECT COALESCE(mapping.phone_chat, history.chat_id) AS phone_chat, MAX(history.sent_at) AS sent_at
+				FROM whatsapp_history AS history
+				LEFT JOIN whatsapp_chat_phones AS mapping ON mapping.chat_id = history.chat_id
+				WHERE history.outgoing
+				GROUP BY 1
+			)
+			UPDATE places AS p SET last_contacted_at = latest.sent_at
+			FROM latest
+			WHERE latest.sent_at > COALESCE(p.last_contacted_at, '-infinity'::timestamptz)
+			  AND ` + leadWhatsAppPhoneMatch + `
+			  AND ` + leadWhatsAppChat + ` = latest.phone_chat;
+		END IF;
+	END $$`,
 }
 
 const (
@@ -246,16 +268,20 @@ const phoneType = `CASE
 END`
 
 // columns dan scanPlace harus berurutan sama.
-const columns = `id, name, address, website, phone, maps_url, created_at, contacted_at, getcontact_name, lead_type, origin, ` + phoneType
+const columns = `id, name, address, website, phone, maps_url, created_at, contacted_at, last_contacted_at, getcontact_name, lead_type, origin, ` + phoneType
 
 func scanPlace(row interface{ Scan(...any) error }) (scraper.Place, error) {
 	var p scraper.Place
-	err := row.Scan(&p.ID, &p.Name, &p.Address, &p.Website, &p.Phone, &p.MapsURL, &p.CreatedAt, &p.ContactedAt,
+	err := row.Scan(&p.ID, &p.Name, &p.Address, &p.Website, &p.Phone, &p.MapsURL, &p.CreatedAt, &p.ContactedAt, &p.LastContactedAt,
 		&p.GetcontactName, &p.LeadType, &p.Origin, &p.PhoneType)
 	p.CreatedAt = p.CreatedAt.UTC()
 	if p.ContactedAt != nil {
 		utc := p.ContactedAt.UTC()
 		p.ContactedAt = &utc
+	}
+	if p.LastContactedAt != nil {
+		utc := p.LastContactedAt.UTC()
+		p.LastContactedAt = &utc
 	}
 	return p, err
 }
@@ -402,24 +428,30 @@ var ErrNotFound = errors.New("data tidak ditemukan")
 // SetContacted menandai lead sudah atau belum dihubungi. Menandai ulang yang
 // sudah dihubungi tidak mengubah waktu pertamanya.
 func (s *Store) SetContacted(id int64, contacted bool) (scraper.Place, error) {
-	return s.updateContact(id, contacted, "")
+	return s.updateContact(id, contacted, "", false)
 }
 
 // CompleteWhatsAppIntro saves both fields together after the final intro.
 func (s *Store) CompleteWhatsAppIntro(id int64) (scraper.Place, error) {
-	return s.updateContact(id, true, "COLD")
+	return s.updateContact(id, true, "COLD", true)
 }
 
-func (s *Store) updateContact(id int64, contacted bool, leadType string) (scraper.Place, error) {
+func (s *Store) RecordLeadContact(id int64) (scraper.Place, error) {
+	return s.updateContact(id, true, "", true)
+}
+
+func (s *Store) updateContact(id int64, contacted bool, leadType string, recordAgain bool) (scraper.Place, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)
 	defer cancel()
 	p, err := scanPlace(s.db.QueryRowContext(ctx, `
 		UPDATE places
 		SET contacted_at = CASE WHEN $2::boolean THEN COALESCE(contacted_at, $3::timestamptz) END,
+			last_contacted_at = CASE WHEN $2 AND (contacted_at IS NULL OR $5::boolean)
+				THEN GREATEST(last_contacted_at, $3::timestamptz) ELSE last_contacted_at END,
 			lead_type = COALESCE(NULLIF($4, ''), lead_type)
 		WHERE id = $1
 		RETURNING `+columns,
-		id, contacted, time.Now().UTC().Truncate(time.Second), leadType))
+		id, contacted, time.Now().UTC().Truncate(time.Second), leadType, recordAgain))
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, ErrNotFound
 	}

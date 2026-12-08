@@ -27,7 +27,8 @@ type Place struct {
 	CreatedAt time.Time `json:"createdAt"`
 	// ContactedAt adalah waktu bisnis ini ditandai sudah dihubungi; nil
 	// berarti belum.
-	ContactedAt *time.Time `json:"contactedAt"`
+	ContactedAt     *time.Time `json:"contactedAt"`
+	LastContactedAt *time.Time `json:"lastContactedAt"`
 	// PhoneType adalah jenis nomor telepon (HP, kantor, dan seterusnya);
 	// diisi oleh penyimpanan saat data dibaca.
 	PhoneType string `json:"phoneType,omitempty"`

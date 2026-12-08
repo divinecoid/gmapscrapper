@@ -149,6 +149,31 @@ async function logout() {
 const formatTime = (iso) =>
   new Date(iso).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
 
+const followUpDay = new Intl.DateTimeFormat("en-CA", {
+  year: "numeric", month: "numeric", day: "numeric", timeZone: "Asia/Jakarta",
+});
+function calendarDay(date) {
+  const parts = followUpDay.formatToParts(date);
+  const part = (name) => Number(parts.find(({ type }) => type === name).value);
+  return Date.UTC(part("year"), part("month") - 1, part("day"));
+}
+
+function lastContact(iso) {
+  const date = new Date(iso);
+  const days = Math.max(0, (calendarDay(new Date()) - calendarDay(date)) / 86_400_000);
+  const level = days === 0 ? "today" : days <= 2 ? "yellow" : days <= 4 ? "amber" : days <= 7 ? "orange" : "red";
+  const badge = document.createElement("span");
+  badge.className = "follow-up follow-up-" + level;
+  badge.textContent = days === 0 ? "Hari ini" : days + " hari lalu";
+  const when = document.createElement("time");
+  when.dateTime = iso;
+  when.textContent = formatTime(iso);
+  const detail = document.createElement("div");
+  detail.className = "last-contact";
+  detail.append(badge, when);
+  return detail;
+}
+
 function cell(row, className, label) {
   const td = document.createElement("td");
   if (className) td.className = className;
@@ -185,10 +210,28 @@ function leadRow(lead) {
   box.addEventListener("change", () => setContacted(lead, box));
   label.append(box, lead.contactedAt ? "Sudah" : "Belum");
   status.append(label);
-  if (lead.contactedAt) {
-    const when = document.createElement("small");
-    when.textContent = formatTime(lead.contactedAt);
-    status.append(when);
+  const last = lead.lastContactedAt || lead.contactedAt;
+  if (last) status.append(lastContact(last));
+  if (canEdit() && last) {
+    const record = document.createElement("button");
+    record.type = "button";
+    record.className = "secondary record-contact";
+    record.textContent = "Catat kontak";
+    record.setAttribute("aria-label", "Catat kontak baru untuk " + lead.name);
+    record.addEventListener("click", async () => {
+      record.disabled = true;
+      message("error", "");
+      try {
+        await api("/api/leads/" + lead.id + "/record-contact", { method: "POST" });
+        message("notice", "Kontak terbaru untuk " + lead.name + " dicatat.");
+        await load();
+      } catch (error) {
+        message("error", error.message);
+      } finally {
+        record.disabled = false;
+      }
+    });
+    status.append(record);
   }
 
   const name = cell(row, "name");
