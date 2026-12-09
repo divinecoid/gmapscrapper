@@ -166,7 +166,7 @@ select, input[type="url"], input[type="tel"], input[type="date"] { padding: 8px 
 .form-grid select, .form-grid input { width: 100%; }
 td.lead-origin select { width: 100%; padding: 6px 8px; }
 .leads-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
-.leads-table { display: table; width: 100%; min-width: 1240px; table-layout: fixed; border: 0; background: var(--card); }
+.leads-table { display: table; width: 100%; min-width: 1360px; table-layout: fixed; border: 0; background: var(--card); }
 .leads-table thead { display: table-header-group; background: var(--surface); }
 .leads-table tbody { display: table-row-group; }
 .leads-table tr { display: table-row; }
@@ -186,6 +186,7 @@ td.lead-origin select { width: 100%; padding: 6px 8px; }
 .follow-up-red { background: #ffc3c3; color: #791617; }
 td.status .record-contact { margin-top: 5px; padding: 3px 7px; font-size: 12px; }
 .leads-table .col-name { width: 15%; }
+.leads-table .col-type { width: 120px; }
 .leads-table .col-origin { width: 176px; }
 .leads-table .col-phone { width: 155px; }
 .leads-table .col-getcontact { width: 156px; }

@@ -245,6 +245,7 @@ function leadRow(lead) {
   }
   name.append(title);
   if (lead.mapsUrl) link(name, "Buka di Maps", lead.mapsUrl);
+  cell(row, "lead-type", "Tipe lead").textContent = lead.leadType || "PENDING";
   cell(row, "lead-origin", "Asal lead").append(canEdit() ? originControl(lead) : lead.origin);
 
   cell(row, "address", "Alamat").append(lead.address || "-");
