@@ -505,7 +505,24 @@ export function setupCompanion({ api, origin }) {
     card.result.hidden = true;
     renderChat(chat);
     try {
-      const saved = await patchLead(lead, change);
+      let saved;
+      let partialError = "";
+      try {
+        saved = await patchLead(lead, change);
+      } catch (error) {
+        const singleFieldOnly = error.status === 400 && error.message === "Pilih satu dari contacted, getcontactName, atau leadType.";
+        if (!singleFieldOnly || change.leadType !== "INVALID" || change.contacted !== true) throw error;
+        if (!accessible || lead.origin !== origin()) return;
+        saved = await patchLead(lead, { leadType: "INVALID" });
+        if (!accessible || lead.origin !== origin()) return;
+        if (!saved.contactedAt) {
+          try {
+            saved = await patchLead(lead, { contacted: true });
+          } catch (contactError) {
+            partialError = "Tipe INVALID tersimpan. Status kontak belum terkonfirmasi. Klik silang lagi untuk mencoba kembali. " + contactError.message;
+          }
+        }
+      }
       if (!accessible || lead.origin !== origin()) return;
       const updates = {};
       if ("leadType" in change) updates.leadType = saved.leadType;
@@ -524,6 +541,10 @@ export function setupCompanion({ api, origin }) {
           type: "update-whatsapp-lead-details", id: lead.id, origin: lead.origin,
           ...updates,
         }).catch(() => {});
+      }
+      if (partialError) {
+        card.result.textContent = partialError;
+        card.result.hidden = false;
       }
       loadContacts();
     } catch (error) {
