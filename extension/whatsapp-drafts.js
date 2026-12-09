@@ -80,24 +80,36 @@
     }
   }
 
-  function insertIntro(index, id, origin) {
+  async function insertIntro(index, id, origin) {
     const composer = currentChat();
     if (!composer || selected.lead.id !== id || selected.lead.origin !== origin) return { error: "Pilih kembali kontak di WA Companion." };
     if (!selected.templateId) return { error: "Pilih Template chat terlebih dahulu." };
     const { drafts } = selected;
     const draft = drafts[index];
     if (typeof draft !== "string") return null;
+    const chat = selected;
+    const save = index === 0 ? saveLead(chat, { leadType: "COLD" }) :
+      index === 2 ? saveLead(chat, { contacted: true }, true) : null;
+    let result;
+    try {
+      result = placeIntro(chat, composer, draft, index);
+    } catch (error) {
+      result = { error: error.message };
+    }
+    const saveError = await save;
+    return { ...result, saveError };
+  }
+
+  function placeIntro(chat, composer, draft, index) {
     const current = read(composer);
-    if (current && current !== selected.placedText) {
+    if (current && comparable(current) !== comparable(chat.placedText)) {
       return { error: "Kolom WhatsApp berisi draf lain. Kosongkan kolom sebelum memilih intro." };
     }
-    if (current !== draft) placeWhatsAppText(composer, draft);
+    if (comparable(current) !== comparable(draft)) placeWhatsAppText(composer, draft);
     else composer.focus();
-    if (read(composer) !== draft) return { error: "Draf belum bisa diisi. Klik kolom WhatsApp lalu coba lagi." };
-    selected.placedText = draft;
-    selected.placedIntro = { index };
-    if (index === 0) saveLead(selected, { leadType: "COLD" });
-    if (index === 2) saveLead(selected, { contacted: true }, true);
+    if (comparable(read(composer)) !== comparable(draft)) return { error: "Draf belum bisa diisi. Klik kolom WhatsApp lalu coba lagi." };
+    chat.placedText = read(composer);
+    chat.placedIntro = { index };
     return { inserted: true };
   }
 
@@ -109,11 +121,13 @@
     const task = (async () => {
       await previous;
       await writeLead(chat, change);
+      const error = chat.error;
       if (chat.contactSave === task) {
         chat.contactSave = null;
         chat.status = chat.error ? "error" : "";
         announce();
       }
+      return error;
     })();
     chat.contactSave = task;
     return task;
@@ -220,7 +234,10 @@
 
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (message.type === "get-whatsapp-state") reply(state());
-    if (message.type === "insert-whatsapp-intro") reply(insertIntro(message.index, message.id, message.origin));
+    if (message.type === "insert-whatsapp-intro") {
+      insertIntro(message.index, message.id, message.origin).then(reply, error => reply({ error: error.message }));
+      return true;
+    }
     if (message.type === "set-whatsapp-template") {
       if (!currentChat() || selected.lead.id !== message.id || selected.lead.origin !== message.origin) {
         reply({ error: "Pilih ulang kontak di WA Companion." });

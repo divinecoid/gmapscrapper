@@ -726,10 +726,13 @@ export function setupCompanion({ api, origin }) {
       if (!lead || !chat.ready || !chat.templateId || !templateChoice || loadingChat || changingTemplate || id === undefined) return;
       const result = await sendWhatsApp(id, { type: "insert-whatsapp-intro", index, id: lead.id, origin: lead.origin })
         .catch((error) => ({ error: error.message }));
-      if (tabId !== id || chat?.lead.id !== lead.id) return;
-      $("whatsapp-feedback").textContent = result?.inserted
+      if (tabId !== id || chat?.lead.id !== lead.id || chat.lead.origin !== lead.origin) return;
+      const draftFeedback = result?.inserted
         ? "Pesan " + (index + 1) + " siap. Tekan Enter di kolom WhatsApp."
         : result?.error || "Pilih kembali kontak di WA Companion.";
+      const saved = index === 0 ? "Tipe COLD tersimpan." : index === 2 ? "Status Sudah dihubungi tersimpan." : "";
+      const status = result && Object.hasOwn(result, "saveError") ? result.saveError || saved : "";
+      $("whatsapp-feedback").textContent = [status, draftFeedback].filter(Boolean).join(" ");
     });
   }
   $("whatsapp-contact-checkbox").addEventListener("change", async (event) => {
