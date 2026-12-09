@@ -431,6 +431,10 @@ func (s *Store) SetContacted(id int64, contacted bool) (scraper.Place, error) {
 	return s.updateContact(id, contacted, "", false)
 }
 
+func (s *Store) MarkInvalidContacted(id int64) (scraper.Place, error) {
+	return s.updateContact(id, true, "INVALID", false)
+}
+
 // CompleteWhatsAppIntro saves both fields together after the final intro.
 func (s *Store) CompleteWhatsAppIntro(id int64) (scraper.Place, error) {
 	return s.updateContact(id, true, "COLD", true)

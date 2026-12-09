@@ -496,23 +496,25 @@ export function setupCompanion({ api, origin }) {
     if (response?.state?.ready) applyDefaultTemplate();
   }
 
-  async function saveListField(card, field, value) {
+  async function saveListFields(card, change) {
     const { lead } = card;
-    const key = fieldKey(lead, field);
-    if (!accessible || lead.origin !== origin() || pendingFields.has(key)) return;
-    pendingFields.add(key);
+    const keys = Object.keys(change).map(field => fieldKey(lead, field));
+    if (!accessible || lead.origin !== origin() || keys.some(key => pendingFields.has(key))) return;
+    for (const key of keys) pendingFields.add(key);
     card.result.textContent = "";
     card.result.hidden = true;
     renderChat(chat);
     try {
-      const saved = await patchLead(lead, { [field]: value });
+      const saved = await patchLead(lead, change);
       if (!accessible || lead.origin !== origin()) return;
-      const resultField = field === "contacted" ? "contactedAt" : field;
+      const updates = {};
+      if ("leadType" in change) updates.leadType = saved.leadType;
+      if ("contacted" in change) updates.contactedAt = saved.contactedAt;
       const current = listedLead(lead);
-      if (current) current[resultField] = saved[resultField];
+      if (current) Object.assign(current, updates);
       if (chat?.lead && leadKey(chat.lead) === leadKey(lead)) {
-        chat.lead[resultField] = saved[resultField];
-        if (field === "contacted") {
+        Object.assign(chat.lead, updates);
+        if ("contactedAt" in updates) {
           chat.contactedAt = saved.contactedAt;
           chat.status = "";
         }
@@ -520,7 +522,7 @@ export function setupCompanion({ api, origin }) {
       if (tabId !== undefined) {
         chrome.tabs.sendMessage(tabId, {
           type: "update-whatsapp-lead-details", id: lead.id, origin: lead.origin,
-          [resultField]: saved[resultField],
+          ...updates,
         }).catch(() => {});
       }
       loadContacts();
@@ -528,7 +530,7 @@ export function setupCompanion({ api, origin }) {
       card.result.textContent = error.message;
       card.result.hidden = false;
     } finally {
-      pendingFields.delete(key);
+      for (const key of keys) pendingFields.delete(key);
       renderChat(chat);
     }
   }
@@ -556,7 +558,12 @@ export function setupCompanion({ api, origin }) {
       option.value = option.textContent = button.textContent;
       type.append(option);
     }
-    controls.append(contactedLabel, type);
+    const invalid = document.createElement("button");
+    invalid.type = "button";
+    invalid.className = "danger contact-invalid";
+    invalid.textContent = "×";
+    invalid.title = "Tandai INVALID dan sudah dihubungi";
+    controls.append(contactedLabel, type, invalid);
 
     const name = document.createElement("input");
     name.type = "text";
@@ -572,10 +579,11 @@ export function setupCompanion({ api, origin }) {
     result.hidden = true;
     item.append(open, controls, name, nameStatus, result);
 
-    const card = { item, open, company, phone, contacted, type, name, nameStatus, result, lead: null };
+    const card = { item, open, company, phone, contacted, type, invalid, name, nameStatus, result, lead: null };
     open.addEventListener("click", () => choose(card.lead));
-    contacted.addEventListener("change", () => saveListField(card, "contacted", contacted.checked));
-    type.addEventListener("change", () => saveListField(card, "leadType", type.value));
+    contacted.addEventListener("change", () => saveListFields(card, { contacted: contacted.checked }));
+    type.addEventListener("change", () => saveListFields(card, { leadType: type.value }));
+    invalid.addEventListener("click", () => saveListFields(card, { leadType: "INVALID", contacted: true }));
     bindGetcontactInput(name, () => card.lead);
     return card;
   }
@@ -605,6 +613,8 @@ export function setupCompanion({ api, origin }) {
       card.type.value = lead.leadType || "PENDING";
       card.type.disabled = !leadTypesAvailable || pendingFields.has(fieldKey(lead, "leadType")) || Boolean(selected && savingLeadType);
       card.type.setAttribute("aria-label", "Tipe lead — " + lead.name);
+      card.invalid.disabled = card.type.disabled || card.contacted.disabled || (lead.leadType === "INVALID" && Boolean(lead.contactedAt));
+      card.invalid.setAttribute("aria-label", card.invalid.title + " - " + lead.name);
       card.name.setAttribute("aria-label", "Nama Getcontact — " + lead.name);
       renderGetcontactField(lead, card.name, card.nameStatus);
       if (list.children[index] !== card.item) list.insertBefore(card.item, list.children[index] || null);

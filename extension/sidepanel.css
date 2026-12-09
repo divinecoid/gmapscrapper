@@ -81,8 +81,10 @@ h1 img { flex: none; }
 .contact-card .contact-item strong { overflow-wrap: anywhere; }
 .contact-card .contact-item span { color: var(--muted); font-size: 12px; }
 .contact-card .contact-item[aria-pressed="true"] strong { color: var(--accent); }
-.contact-card-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .9fr); align-items: center; gap: 6px; margin: 5px 0; }
+.contact-card-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .9fr) auto; align-items: center; gap: 6px; margin: 5px 0; }
 .contact-card-controls .check { margin: 0; font-size: 12px; }
+.contact-card-controls .contact-invalid { width: 30px; height: 30px; padding: 0; background: #b4232d; border-color: #b4232d; color: white; font-size: 22px; line-height: 1; }
+.contact-card-controls .contact-invalid:hover:enabled { background: #901c24; }
 .contact-card-controls select { min-width: 0; padding: 3px 5px; font-size: 12px; }
 .contact-card-controls input { accent-color: var(--accent); }
 .contact-card .contact-getcontact { padding: 4px 6px; font-size: 12px; }

@@ -57,6 +57,21 @@ func TestLeadType(t *testing.T) {
 	}
 }
 
+func TestInvalidContactCard(t *testing.T) {
+	b, _ := dashboard(t, testPassword)
+	if b.login("admin", testPassword) != http.StatusOK {
+		t.Fatal("login gagal")
+	}
+	for range 2 {
+		res := b.do(http.MethodPatch, "/api/leads/1", `{"leadType":"INVALID","contacted":true}`)
+		var lead scraper.Place
+		if err := json.Unmarshal(res.Body.Bytes(), &lead); err != nil || res.Code != http.StatusOK ||
+			lead.LeadType != "INVALID" || lead.ContactedAt == nil {
+			t.Fatalf("tandai invalid dan dihubungi: %d %s", res.Code, res.Body)
+		}
+	}
+}
+
 func TestCompleteWhatsAppIntro(t *testing.T) {
 	b, _ := dashboard(t, testPassword)
 	const path = "/api/leads/1/complete-whatsapp-intro"

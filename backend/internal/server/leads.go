@@ -260,7 +260,7 @@ func registerLeads(mux *http.ServeMux, db *store.Store) {
 			return
 		}
 		var lead scraper.Place
-		// Satu permintaan mengubah tepat satu hal.
+		// Asal lead disimpan terpisah.
 		if req.Origin != nil {
 			if req.Contacted != nil || req.GetcontactName != nil || req.LeadType != nil || !store.ValidLeadOrigin(*req.Origin) {
 				writeError(w, http.StatusBadRequest, "Pilih satu asal lead yang valid.")
@@ -278,6 +278,8 @@ func registerLeads(mux *http.ServeMux, db *store.Store) {
 			return
 		}
 		switch {
+		case req.Contacted != nil && *req.Contacted && req.LeadType != nil && *req.LeadType == "INVALID" && req.GetcontactName == nil:
+			lead, err = db.MarkInvalidContacted(id)
 		case req.Contacted != nil && req.GetcontactName == nil && req.LeadType == nil:
 			lead, err = db.SetContacted(id, *req.Contacted)
 		case req.Contacted == nil && req.GetcontactName != nil && req.LeadType == nil:
