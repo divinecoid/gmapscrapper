@@ -77,7 +77,7 @@ Di komputer sendiri (tanpa `API_TOKEN`), dashboard dan ekstensi bisa memakai ser
 1. Masuk ke ekstensi dan buka WhatsApp Web. Tab **WA Companion** aktif selama tab browser yang dipilih adalah WhatsApp Web.
 2. Cari kontak atau gabungkan filter **Status** dan **Tipe lead**. Klik kontak untuk mencarinya lewat **Chat baru** di halaman WhatsApp yang sama.
 3. Pilih **Template chat**, lalu klik **Pesan 1**, **Pesan 2**, atau **Pesan 3** untuk mengisi draf. Tekan Enter di WhatsApp untuk mengirim.
-4. Ketika pesan pertama muncul sebagai pesan keluar, lead otomatis ditandai **Sudah dihubungi**. Saat **Pesan 3** dari template muncul sebagai pesan keluar, tipe lead diubah ke **COLD** dan status **Sudah dihubungi** disimpan bersamaan. Centang atau hapus centang **Sudah dihubungi** untuk mengubah status kontak langsung dari Companion.
+4. Klik **Pesan 1** untuk mengisi draf dan menyimpan tipe **COLD**. Klik **Pesan 3** untuk mengisi draf dan menandai lead **Sudah dihubungi**. Kedua perubahan diproses begitu draf berhasil diisi, sebelum pesan dikirim. Centang atau hapus centang **Sudah dihubungi** untuk mengubah status kontak langsung dari Companion.
 5. Pilih **PENDING**, **COLD**, **WARM**, **HOT**, **CLOSE WON**, **CLOSE LOST**, **INVALID**, atau **DO NOT CONTACT** untuk menyimpan tipe lead. Lead baru dan data lama mulai dari **PENDING**. Pilih **INVALID** jika nomor tidak terdaftar di WhatsApp. Tombol ini tetap tersedia jika chat gagal dibuka. Gunakan **DO NOT CONTACT** untuk lead yang ingin dilewati.
 6. Ubah **Sudah dihubungi**, **Tipe lead**, atau **Nama Getcontact** langsung pada kartu di daftar. Nama tersimpan otomatis dan border kolom menjadi hijau setelah penyimpanan berhasil.
 

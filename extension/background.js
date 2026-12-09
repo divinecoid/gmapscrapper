@@ -34,22 +34,17 @@ async function claimLaunch(tabId, url) {
   return lead;
 }
 
-async function setContacted(id, origin, contacted, completeIntro) {
+async function updateLead(id, origin, change) {
   const { settings } = await chrome.storage.local.get("settings");
   if (origin !== serverOrigin(settings?.["server-url"] || defaultServer)) {
     return { error: "Ganti alamat server ke server lead ini, lalu coba simpan lagi." };
   }
   try {
     const path = "/api/leads/" + id;
-    const res = completeIntro
-      ? await request(origin, path + "/complete-whatsapp-intro", { method: "POST" })
-      : await request(origin, path, json("PATCH", { contacted }));
+    const res = await request(origin, path, json("PATCH", change));
     const lead = await res.json();
     return { contactedAt: lead.contactedAt, leadType: lead.leadType };
   } catch (err) {
-    if (completeIntro && err.status === 404) {
-      return { error: "Status Pesan 3 belum tersimpan. Cek lead dan pastikan backend sudah diperbarui." };
-    }
     return { error: err.status === 401 ? "Masuk kembali di ekstensi, lalu coba simpan lagi." : err.message };
   }
 }
@@ -93,8 +88,10 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   } else if (url.origin === whatsapp && message?.type === "set-whatsapp-contacted" &&
              Number.isSafeInteger(message.id) && message.id > 0 && typeof message.origin === "string" &&
              typeof message.contacted === "boolean") {
-    const completeIntro = message.completeIntro === true && message.contacted;
-    work = setContacted(message.id, message.origin, message.contacted, completeIntro);
+    work = updateLead(message.id, message.origin, { contacted: message.contacted });
+  } else if (url.origin === whatsapp && message?.type === "set-whatsapp-cold" &&
+             Number.isSafeInteger(message.id) && message.id > 0 && typeof message.origin === "string") {
+    work = updateLead(message.id, message.origin, { leadType: "COLD" });
   } else {
     return;
   }

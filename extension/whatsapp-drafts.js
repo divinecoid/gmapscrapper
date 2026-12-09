@@ -80,9 +80,9 @@
     }
   }
 
-  function insertIntro(index, id) {
+  function insertIntro(index, id, origin) {
     const composer = currentChat();
-    if (!composer || selected.lead.id !== id) return { error: "Pilih kembali kontak di WA Companion." };
+    if (!composer || selected.lead.id !== id || selected.lead.origin !== origin) return { error: "Pilih kembali kontak di WA Companion." };
     if (!selected.templateId) return { error: "Pilih Template chat terlebih dahulu." };
     const { drafts } = selected;
     const draft = drafts[index];
@@ -96,18 +96,19 @@
     if (read(composer) !== draft) return { error: "Draf belum bisa diisi. Klik kolom WhatsApp lalu coba lagi." };
     selected.placedText = draft;
     selected.placedIntro = { index };
+    if (index === 0) saveLead(selected, { leadType: "COLD" });
+    if (index === 2) saveLead(selected, { contacted: true }, true);
     return { inserted: true };
   }
 
-  function saveContact(chat, contacted, completeIntro = false) {
-    if (!completeIntro && chat.status === "saving") return Promise.resolve();
+  function saveLead(chat, change, retryOnFailure = false) {
     const previous = chat.contactSave;
-    if (completeIntro) chat.introCompletionPending = true;
+    if (retryOnFailure) chat.introCompletionPending = true;
     chat.status = "saving";
     announce();
     const task = (async () => {
       await previous;
-      await writeContact(chat, contacted, completeIntro);
+      await writeLead(chat, change);
       if (chat.contactSave === task) {
         chat.contactSave = null;
         chat.status = chat.error ? "error" : "";
@@ -118,24 +119,25 @@
     return task;
   }
 
-  async function writeContact(chat, contacted, completeIntro) {
+  async function writeLead(chat, change) {
+    const cold = change.leadType === "COLD";
     const result = await chrome.runtime.sendMessage({
-      type: "set-whatsapp-contacted", id: chat.lead.id, origin: chat.lead.origin, contacted, completeIntro,
+      type: cold ? "set-whatsapp-cold" : "set-whatsapp-contacted",
+      id: chat.lead.id, origin: chat.lead.origin, ...change,
     }).catch((err) => ({ error: err.message }));
-    const saved = result && !result.error && Object.hasOwn(result, "contactedAt") &&
-      Boolean(result.contactedAt) === contacted && (!completeIntro || result.leadType === "COLD");
-    chat.error = saved ? "" : result?.error || "Status belum bisa disimpan.";
-    if (saved) {
-      chat.contactedAt = result.contactedAt;
-      if (completeIntro) {
-        chat.lead.leadType = result.leadType;
-        chat.introCompletionPending = false;
-      }
-      chrome.runtime.sendMessage({
-        type: "whatsapp-contact-saved", id: chat.lead.id, origin: chat.lead.origin, contactedAt: chat.contactedAt,
-        leadType: completeIntro ? result.leadType : undefined,
-      }).catch(() => {});
+    const saved = result && !result.error && (cold ? result.leadType === "COLD" :
+      Object.hasOwn(result, "contactedAt") && Boolean(result.contactedAt) === change.contacted);
+    chat.error = saved ? "" : result?.error || (cold ? "Tipe lead belum tersimpan. Klik Pesan 1 lagi." : "Status belum bisa disimpan.");
+    if (!saved) return;
+    if (cold) chat.lead.leadType = result.leadType;
+    else {
+      chat.contactedAt = chat.lead.contactedAt = result.contactedAt;
+      chat.introCompletionPending = false;
     }
+    chrome.runtime.sendMessage({
+      type: "whatsapp-contact-saved", id: chat.lead.id, origin: chat.lead.origin,
+      ...(cold ? { leadType: result.leadType } : { contactedAt: result.contactedAt }),
+    }).catch(() => {});
   }
 
   const outgoingKey = (bubble) => bubble.closest('[data-id^="true_"]')?.getAttribute("data-id") || bubble;
@@ -156,14 +158,12 @@
   function trackSend() {
     const composer = currentChat();
     if (!composer) return;
-    const { placedIntro } = selected;
-    const completeIntro = placedIntro?.index === 2;
-    if (!completeIntro && (selected.contactedAt || selected.status === "saving")) return;
+    if ((selected.placedIntro && read(composer) === selected.placedText) || selected.contactedAt || selected.status === "saving") return;
     const text = comparable(read(composer));
     if (!text) return;
-    if (pending?.text === text && pending.completeIntro === completeIntro && Date.now() < pending.until) return;
+    if (pending?.text === text && Date.now() < pending.until) return;
     const before = new Set(Array.from(document.querySelectorAll(outgoing), outgoingKey));
-    pending = { text, before, completeIntro, placedIntro, until: Date.now() + 15000 };
+    pending = { text, before, until: Date.now() + 15000 };
   }
 
   new MutationObserver(() => {
@@ -183,10 +183,8 @@
       if (pending.before.has(outgoingKey(bubble))) continue;
       const texts = bubble.querySelectorAll(messageText);
       if (!Array.from(texts).some((element) => comparable(read(element)) === pending.text)) continue;
-      const { completeIntro, placedIntro } = pending;
       pending = null;
-      if (selected.placedIntro === placedIntro) selected.placedIntro = undefined;
-      saveContact(selected, true, completeIntro);
+      saveLead(selected, { contacted: true });
       break;
     }
   }).observe(document, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["title", "data-id"] });
@@ -222,7 +220,7 @@
 
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (message.type === "get-whatsapp-state") reply(state());
-    if (message.type === "insert-whatsapp-intro") reply(insertIntro(message.index, message.id));
+    if (message.type === "insert-whatsapp-intro") reply(insertIntro(message.index, message.id, message.origin));
     if (message.type === "set-whatsapp-template") {
       if (!currentChat() || selected.lead.id !== message.id || selected.lead.origin !== message.origin) {
         reply({ error: "Pilih ulang kontak di WA Companion." });
@@ -252,13 +250,13 @@
     }
     if (message.type === "set-whatsapp-contact" && currentChat() && typeof message.contacted === "boolean" &&
         selected.lead.id === message.id && selected.lead.origin === message.origin) {
-      saveContact(selected, message.contacted).then(() => reply(state()));
+      saveLead(selected, { contacted: message.contacted }).then(() => reply(state()));
       return true;
     }
     if (message.type === "retry-whatsapp-intro-completion" && currentChat() &&
         selected.lead.id === message.id && selected.lead.origin === message.origin &&
         selected.status !== "saving" && selected.introCompletionPending) {
-      saveContact(selected, true, true).then(() => reply(state()));
+      saveLead(selected, { contacted: true }, true).then(() => reply(state()));
       return true;
     }
   });

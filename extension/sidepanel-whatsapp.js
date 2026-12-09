@@ -724,7 +724,7 @@ export function setupCompanion({ api, origin }) {
       const id = tabId;
       const lead = chat?.lead;
       if (!lead || !chat.ready || !chat.templateId || !templateChoice || loadingChat || changingTemplate || id === undefined) return;
-      const result = await sendWhatsApp(id, { type: "insert-whatsapp-intro", index, id: lead.id })
+      const result = await sendWhatsApp(id, { type: "insert-whatsapp-intro", index, id: lead.id, origin: lead.origin })
         .catch((error) => ({ error: error.message }));
       if (tabId !== id || chat?.lead.id !== lead.id) return;
       $("whatsapp-feedback").textContent = result?.inserted
@@ -810,7 +810,7 @@ export function setupCompanion({ api, origin }) {
     if (message.type === "whatsapp-state-changed") renderChat(message.state);
     if (message.type === "whatsapp-contact-saved" && message.origin === origin()) {
       contacts = contacts.map((lead) => lead.id === message.id && lead.origin === message.origin
-        ? { ...lead, contactedAt: message.contactedAt, leadType: message.leadType ?? lead.leadType } : lead);
+        ? { ...lead, ...(message.leadType ? { leadType: message.leadType } : { contactedAt: message.contactedAt }) } : lead);
       renderLeadTypes();
       renderContacts();
       loadContacts();
