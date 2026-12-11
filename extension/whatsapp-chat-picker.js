@@ -10,7 +10,10 @@ const visible = (element) => element.getClientRects().length > 0;
 function phoneAppears(value, phone) {
   return (value.match(/\+?\d[\d\s().-]{6,}\d/g) || []).some((part) => {
     const digits = part.replace(/\D/g, "");
-    return digits === phone || digits.startsWith("0") && "62" + digits.slice(1) === phone;
+    if (digits === phone || digits.startsWith("00") && digits.slice(2) === phone) return true;
+    if (part.startsWith("+")) return false;
+    return digits.startsWith("0") && "62" + digits.slice(1) === phone ||
+      /^[3689]\d{7}$/.test(digits) && "65" + digits === phone;
   });
 }
 

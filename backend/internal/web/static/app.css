@@ -230,3 +230,8 @@ td.status .record-contact { margin-top: 5px; padding: 3px 7px; font-size: 12px; 
 .appearance-settings { max-width: 360px; margin-bottom: 18px; }
 .appearance-settings h2 { margin: 0; font-size: 17px; }
 .appearance-settings select { width: 100%; }
+
+.dashboard-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.dashboard-metrics div { background: var(--card); padding: 16px; border: 1px solid var(--border); border-radius: 10px; }
+.dashboard-metrics dt { color: var(--muted); }
+.dashboard-metrics dd { margin: 8px 0 0; font-size: 1.8rem; font-weight: 700; }

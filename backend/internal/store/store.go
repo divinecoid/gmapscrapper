@@ -257,18 +257,38 @@ const (
 	PhoneNone     = "none"     // tidak punya nomor
 )
 
-// phoneType menggolongkan kolom phone, apa pun format penulisannya. Awalan 62
-// (kode negara) diperlakukan sama dengan 0. Nomor HP Indonesia berawalan
-// 081, 082, 083, 085, 087, 088, atau 089; 080x adalah nomor bebas pulsa.
+// phoneType classifies normalized numbers. Singapore's series 3 is IP telephony.
 const phoneType = `CASE
 	WHEN phone !~ '[0-9]' THEN 'none'
-	WHEN regexp_replace(phone, '[^0-9]', '', 'g') ~ '^(0|620?)8[1235789][0-9]{6,}$' THEN 'mobile'
-	WHEN regexp_replace(phone, '[^0-9]', '', 'g') ~ '^(0|620?)[2-79][0-9]{6,}$' THEN 'landline'
+	WHEN ` + whatsappNumber + ` ~ '^(628[1235789][0-9]{6,}|65[89][0-9]{7}|601[0-9]{8,9})$' THEN 'mobile'
+	WHEN ` + whatsappNumber + ` ~ '^(62[2-79][0-9]{6,}|65[36][0-9]{7}|60[3-9][0-9]{7,8})$' THEN 'landline'
 	ELSE 'other'
 END`
 
+const phoneDigits = `regexp_replace(phone, '[^0-9]', '', 'g')`
+
+// Local Singapore numbers need an address that identifies the country.
+// Other foreign numbers should include + or 00 unless already in a recognized international format.
+const whatsappNumber = `CASE
+	WHEN btrim(phone) !~ '^\+?[0-9(][0-9[:space:]().-]*$' THEN ''
+	WHEN ` + phoneDigits + ` ~ '^(00)?620?[1-9][0-9]{6,12}$' THEN regexp_replace(` + phoneDigits + `, '^(00)?620?', '62')
+	WHEN btrim(phone) LIKE '+%' THEN ` + phoneDigits + `
+	WHEN ` + phoneDigits + ` LIKE '00%' THEN substring(` + phoneDigits + ` FROM 3)
+	WHEN ` + phoneDigits + ` ~ '^(65[3689][0-9]{7}|60[1-9][0-9]{7,9})$' THEN ` + phoneDigits + `
+	WHEN ` + phoneDigits + ` ~ '^[3689][0-9]{7}$'
+		AND address ~* '(^|[^[:alpha:]])singapore([[:space:],]+[0-9]{6})?[,[:space:]]*$' THEN '65' || ` + phoneDigits + `
+	WHEN ` + phoneDigits + ` ~ '^0[1-9][0-9]{7,9}$'
+		AND address ~* '(^|[^[:alpha:]])malaysia[,[:space:]]*$' THEN '60' || substring(` + phoneDigits + ` FROM 2)
+	WHEN ` + phoneDigits + ` ~ '^0[2-9][0-9]{6,12}$'
+		AND address !~* '(^|[^[:alpha:]])(singapore|malaysia|thailand|philippines|vietnam|viet nam|brunei|australia)[,[:space:]0-9]*$'
+		THEN '62' || substring(` + phoneDigits + ` FROM 2)
+	ELSE ''
+END`
+
 // columns dan scanPlace harus berurutan sama.
-const columns = `id, name, address, website, phone, maps_url, created_at, contacted_at, last_contacted_at, getcontact_name, lead_type, origin, ` + phoneType
+const columnsBeforePhone = `id, name, address, website, `
+const columnsAfterPhone = `, maps_url, created_at, contacted_at, last_contacted_at, getcontact_name, lead_type, origin, ` + phoneType
+const columns = columnsBeforePhone + "phone" + columnsAfterPhone
 
 func scanPlace(row interface{ Scan(...any) error }) (scraper.Place, error) {
 	var p scraper.Place
@@ -326,6 +346,7 @@ type Filter struct {
 	Name, Address, Getcontact, Website string
 	CreatedDay                         string // YYYY-MM-DD di zona Asia/Jakarta
 	Phone                              string // PhoneAll atau salah satu jenis nomor
+	WhatsAppCountry                    string // "all", kode telepon negara, atau kosong tanpa filter WhatsApp
 	LeadType                           string // kosong berarti semua tipe
 	Origin                             string // kosong berarti semua asal
 	Limit                              int    // 0 berarti semua
@@ -342,12 +363,14 @@ const leadConditions = `($1 = '' OR name ILIKE $1 OR address ILIKE $1 OR ($2::bo
   AND ($9 = '' OR (
     created_at >= (NULLIF($9, '')::date::timestamp AT TIME ZONE 'Asia/Jakarta')
     AND created_at < ((NULLIF($9, '')::date + 1)::timestamp AT TIME ZONE 'Asia/Jakarta')
-  ))`
+  ))
+  AND ($10 = '' OR (` + whatsappNumber + ` ~ '^[1-9][0-9]{6,14}$'
+    AND ($10 = 'all' OR left(` + whatsappNumber + `, length($10)) = $10)))`
 
 func (f Filter) queryArgs() []any {
 	return []any{searchPattern(f.Search), !f.HidePhoneSearch, f.LeadType, f.Origin,
 		searchPattern(f.Name), searchPattern(f.Address), searchPattern(f.Getcontact),
-		searchPattern(f.Website), f.CreatedDay}
+		searchPattern(f.Website), f.CreatedDay, f.WhatsAppCountry}
 }
 
 // searchPattern mengubah kata pencarian menjadi pola ILIKE; "%" dan "_" dari
@@ -362,14 +385,18 @@ func searchPattern(search string) string {
 
 // List mengembalikan lead yang cocok, dari yang paling baru disimpan.
 func (s *Store) List(f Filter) ([]scraper.Place, error) {
+	selectedColumns := columns
+	if f.WhatsAppCountry != "" {
+		selectedColumns = columnsBeforePhone + whatsappNumber + columnsAfterPhone
+	}
 	return s.query(`
-		SELECT `+columns+` FROM places
+		SELECT `+selectedColumns+` FROM places
 		WHERE `+leadConditions+`
-		  AND ($10 = '' OR ($10 = 'contacted' AND contacted_at IS NOT NULL)
-		                OR ($10 = 'new' AND contacted_at IS NULL))
-		  AND ($11 = '' OR $11 = `+phoneType+`)
+		  AND ($11 = '' OR ($11 = 'contacted' AND contacted_at IS NOT NULL)
+		                OR ($11 = 'new' AND contacted_at IS NULL))
+		  AND ($12 = '' OR $12 = `+phoneType+`)
 		ORDER BY created_at DESC, id DESC
-		LIMIT NULLIF($12::int, 0) OFFSET $13`,
+		LIMIT NULLIF($13::int, 0) OFFSET $14`,
 		append(f.queryArgs(), f.Status, f.Phone, f.Limit, f.Offset)...)
 }
 

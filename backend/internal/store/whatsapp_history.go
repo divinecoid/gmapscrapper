@@ -38,6 +38,10 @@ type WhatsAppMessage struct {
 }
 
 type WhatsAppReplyStats struct {
+	ContactedToday    int64    `json:"contactedToday"`
+	NewToday          int64    `json:"newToday"`
+	PendingLeads      int64    `json:"pendingLeads"`
+	TotalLeads        int64    `json:"totalLeads"`
 	ClientSeconds     *float64 `json:"clientSeconds"`
 	ClientReplies     int64    `json:"clientReplies"`
 	ConsultantSeconds *float64 `json:"consultantSeconds"`
@@ -212,5 +216,15 @@ func (s *Store) WhatsAppReplyStats(ctx context.Context) (stats WhatsAppReplyStat
 		       COUNT(*) FILTER (WHERE outgoing)
 		FROM turns WHERE outgoing <> previous_side
 	`).Scan(&stats.ClientSeconds, &stats.ClientReplies, &stats.ConsultantSeconds, &stats.ConsultantReplies)
+	if err != nil {
+		return
+	}
+	err = s.db.QueryRowContext(ctx, `
+		WITH bounds AS (SELECT date_trunc('day', now(), 'Asia/Jakarta') AS start_at)
+		SELECT COUNT(*) FILTER (WHERE last_contacted_at BETWEEN start_at AND now()),
+		       COUNT(*) FILTER (WHERE created_at BETWEEN start_at AND now()),
+		       COUNT(*) FILTER (WHERE contacted_at IS NULL), COUNT(*)
+		FROM places CROSS JOIN bounds
+	`).Scan(&stats.ContactedToday, &stats.NewToday, &stats.PendingLeads, &stats.TotalLeads)
 	return
 }

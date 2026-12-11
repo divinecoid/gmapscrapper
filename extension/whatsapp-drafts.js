@@ -42,7 +42,7 @@
 
   async function chooseLead(lead, drafts, templateId, followsDefault) {
     if (opening) return { error: "Tunggu WhatsApp membuka chat sebelumnya." };
-    if (!Number.isSafeInteger(lead?.id) || !/^628\d{7,12}$/.test(lead.phone) ||
+    if (!Number.isSafeInteger(lead?.id) || typeof lead.phone !== "string" || !/^[1-9]\d{6,14}$/.test(lead.phone) ||
         typeof lead.name !== "string" || typeof lead.origin !== "string") {
       return { error: "Nomor WhatsApp lead tidak valid." };
     }

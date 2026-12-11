@@ -35,8 +35,11 @@ function reloadWhatsApp(id) {
   });
 }
 
-function phoneForWhatsApp(value) {
-  return value.replace(/\D/g, "").replace(/^(0|620?)/, "62");
+function contactPhoneLabel(lead) {
+  const number = "+" + lead.phone;
+  if (lead.phoneType === "mobile") return number + " · HP";
+  if (lead.phoneType === "landline") return number + (/^653\d{7}$/.test(lead.phone) ? " · VoIP" : " · Kantor");
+  return number + " · Lainnya";
 }
 
 export function setupCompanion({ api, origin }) {
@@ -627,7 +630,7 @@ export function setupCompanion({ api, origin }) {
       card.open.disabled = loadingChat || changingTemplate;
       card.open.setAttribute("aria-pressed", String(Boolean(selected && (chat.ready || chat.flagOnly))));
       card.company.textContent = lead.name;
-      card.phone.textContent = "+" + lead.phone;
+      card.phone.textContent = contactPhoneLabel(lead);
       card.contacted.checked = Boolean(lead.contactedAt);
       card.contacted.disabled = pendingFields.has(fieldKey(lead, "contacted")) || Boolean(selected && chat.status === "saving");
       card.contacted.setAttribute("aria-label", "Sudah dihubungi — " + lead.name);
@@ -649,7 +652,8 @@ export function setupCompanion({ api, origin }) {
     status.textContent = "Memuat kontak…";
     try {
       const params = new URLSearchParams({
-        phone: "mobile",
+        country: $("whatsapp-country-filter").value,
+        phone: $("whatsapp-phone-filter").value,
         status: $("whatsapp-filter").value,
         page,
         q: $("whatsapp-search").value.trim(),
@@ -657,20 +661,37 @@ export function setupCompanion({ api, origin }) {
       const leadType = $("whatsapp-type-filter").value;
       if (leadTypeFilterAvailable && leadType) params.set("leadType", leadType);
       const server = origin();
-      const response = await api("/api/leads/contacts?" + params);
-      const result = await response.json();
+      const list = async () => (await api("/api/leads/contacts?" + params)).json();
+      let result = await list();
       if (version !== listVersion) return;
+      const legacy = result.country !== params.get("country");
+      if (legacy) {
+        const country = params.get("country");
+        const phone = params.get("phone");
+        if ((country !== "all" && country !== "62") || (phone !== "all" && phone !== "mobile")) {
+          throw new Error("Perbarui server untuk memakai filter negara dan jenis nomor.");
+        }
+        if (phone !== "mobile") {
+          params.set("phone", "mobile");
+          result = await list();
+          if (version !== listVersion) return;
+        }
+      }
       const pages = Math.max(1, Math.ceil(result.total / result.pageSize));
       if (page > pages) {
         page = pages;
         return loadContacts();
       }
-      contacts = result.items.map((lead) => ({ ...lead, phone: phoneForWhatsApp(lead.phone), origin: server }))
-        .filter((lead) => /^628\d{7,12}$/.test(lead.phone));
+      contacts = result.items.map((lead) => ({
+        ...lead,
+        phone: legacy ? lead.phone.replace(/\D/g, "").replace(/^(0|620?)/, "62") : lead.phone,
+        origin: server,
+      })).filter((lead) => /^[1-9]\d{6,14}$/.test(lead.phone));
       renderChat(chat);
       status.textContent = result.total
         ? "Halaman " + page + " dari " + pages + " · " + result.total.toLocaleString("id-ID") + " kontak"
         : "Tidak ada kontak yang cocok.";
+      if (legacy) status.textContent += " · Server lama: hanya HP Indonesia.";
       $("whatsapp-pages").hidden = pages < 2;
       $("whatsapp-prev").disabled = page <= 1;
       $("whatsapp-next").disabled = page >= pages;
@@ -797,7 +818,7 @@ export function setupCompanion({ api, origin }) {
     if (result?.lead?.id === lead.id && result.lead.origin === lead.origin) renderChat(result);
     else $("whatsapp-feedback").textContent = result?.error || "Pilih ulang kontak di WA Companion, lalu coba simpan lagi.";
   });
-  for (const id of ["whatsapp-filter", "whatsapp-type-filter"]) {
+  for (const id of ["whatsapp-filter", "whatsapp-type-filter", "whatsapp-country-filter", "whatsapp-phone-filter"]) {
     $(id).addEventListener("change", () => {
       page = 1;
       loadContacts();

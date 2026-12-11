@@ -77,6 +77,7 @@ function showLogin(text) {
   message("history-settings-error", "");
   message("history-settings-notice", "");
   for (const id of ["client-duration", "client-samples", "consultant-duration", "consultant-samples"]) $(id).textContent = "—";
+  document.querySelectorAll("[data-metric]").forEach(el => { el.textContent = "—"; });
   templates = [];
   defaultTemplateID = "";
   renderDefaultTemplate();
@@ -97,7 +98,7 @@ function showApp(me) {
   $("login").hidden = true;
   $("app").hidden = false;
   $("logout").hidden = me.local;
-  showDashboardPage("leads");
+  showDashboardPage("replies");
 }
 
 async function start() {
@@ -691,6 +692,9 @@ async function loadReplyStats() {
   try {
     const data = await (await api(historyPath + "/stats")).json();
     if (session !== historySession) return;
+    for (const el of document.querySelectorAll("[data-metric]")) {
+      el.textContent = data[el.dataset.metric].toLocaleString("id-ID");
+    }
     for (const who of ["client", "consultant"]) {
       $(who + "-duration").textContent = replyDuration(data[who + "Seconds"]);
       $(who + "-samples").textContent = Number(data[who + "Replies"]).toLocaleString("id-ID");

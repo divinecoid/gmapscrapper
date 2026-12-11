@@ -13,6 +13,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -26,6 +27,8 @@ const (
 	leadsPageSize = 50
 	maxNameLength = 200 // karakter
 )
+
+var callingCode = regexp.MustCompile(`^[1-9][0-9]{0,2}$`)
 
 func leadFilter(r *http.Request, allowPhoneSearch bool) (store.Filter, error) {
 	query := r.URL.Query()
@@ -72,6 +75,12 @@ func leadFilter(r *http.Request, allowPhoneSearch bool) (store.Filter, error) {
 	}
 	if f.Origin != "" && !store.ValidLeadOrigin(f.Origin) {
 		return f, errors.New("asal lead tidak valid")
+	}
+	if country := query.Get("country"); country != "" && allowPhoneSearch {
+		if country != "all" && !callingCode.MatchString(country) {
+			return f, errors.New("kode negara tidak valid")
+		}
+		f.WhatsAppCountry = country
 	}
 	return f, nil
 }
@@ -172,6 +181,10 @@ func registerLeads(mux *http.ServeMux, db *store.Store) {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
+		// Extensions without a country filter expect Indonesian mobiles.
+		if allowFullPhone && filter.WhatsAppCountry == "" && filter.Phone == store.PhoneMobile {
+			filter.WhatsAppCountry = "62"
+		}
 		page := 1
 		if raw := r.URL.Query().Get("page"); raw != "" {
 			if page, err = strconv.Atoi(raw); err != nil || page < 1 || page > 1_000_000 {
@@ -201,7 +214,8 @@ func registerLeads(mux *http.ServeMux, db *store.Store) {
 			PageSize    int             `json:"pageSize"`
 			Counts      map[string]int  `json:"counts"`
 			PhoneCounts map[string]int  `json:"phoneCounts"`
-		}{items, total, page, leadsPageSize, counts.Status, counts.Phone})
+			Country     string          `json:"country,omitempty"`
+		}{items, total, page, leadsPageSize, counts.Status, counts.Phone, filter.WhatsAppCountry})
 	}
 	mux.HandleFunc("GET /api/leads", func(w http.ResponseWriter, r *http.Request) { list(w, r, false) })
 	mux.HandleFunc("GET /api/leads/contacts", func(w http.ResponseWriter, r *http.Request) { list(w, r, true) })

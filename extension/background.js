@@ -77,7 +77,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
 
   if (message?.type === "open-lead-whatsapp" && dashboard(url)) {
     const lead = message.lead;
-    if (!Number.isSafeInteger(lead?.id) || lead.id < 1 || !/^628\d{7,12}$/.test(lead.phone) ||
+    if (!Number.isSafeInteger(lead?.id) || lead.id < 1 || typeof lead.phone !== "string" || !/^[1-9]\d{6,14}$/.test(lead.phone) ||
         typeof lead.name !== "string" || !lead.name.trim()) return;
     chrome.sidePanel.open?.({ windowId: sender.tab.windowId }).catch(() => {});
     work = launchChat(lead, sender, url.origin);

@@ -28,10 +28,10 @@
     <aside class="dashboard-sidebar">
       <div class="sidebar-brand"><img src="brand.png" width="32" height="32" alt=""><span>DIVINE <strong>Leads</strong></span></div>
       <nav class="dashboard-nav" id="dashboard-nav" aria-label="Menu dashboard">
-        <button type="button" id="leads-menu" aria-controls="leads-view" aria-pressed="true"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="10" r="1.5"/><path d="M5.5 15c.8-2 4.2-2 5 0M14 10h4m-4 4h4"/></svg><span>Daftar lead</span></button>
+        <button type="button" id="replies-menu" aria-controls="replies-view" aria-pressed="true"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 16v-4m5 4V7m5 9V9"/></svg><span>Dashboard</span></button>
+        <button type="button" id="leads-menu" aria-controls="leads-view" aria-pressed="false"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="10" r="1.5"/><path d="M5.5 15c.8-2 4.2-2 5 0M14 10h4m-4 4h4"/></svg><span>Daftar lead</span></button>
         <button type="button" id="new-lead-menu" aria-controls="new-lead-view" aria-pressed="false"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 20H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6m-8 4v-2m-4 0v2m0-7h8m2 7v6m-3-3h6"/></svg><span>Input lead</span></button>
         <button type="button" id="templates-menu" aria-controls="templates-view" aria-pressed="false"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a7.5 7.5 0 0 1-7.5 7.5H5l-2 2V11.5A7.5 7.5 0 0 1 10.5 4h3a7.5 7.5 0 0 1 7.5 7.5Z"/><path d="M8 10h8m-8 4h5"/></svg><span>Template WhatsApp</span></button>
-        <button type="button" id="replies-menu" aria-controls="replies-view" aria-pressed="false"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>Waktu balas</span></button>
         <button type="button" id="history-settings-menu" aria-controls="history-settings-view" aria-pressed="false"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="2" fill="var(--card)"/><circle cx="15" cy="12" r="2" fill="var(--card)"/><circle cx="10" cy="17" r="2" fill="var(--card)"/></svg><span>Pengaturan</span></button>
         <button type="button" id="users-menu" aria-controls="users-view" aria-pressed="false"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m1-14a3 3 0 0 1 0 6m5 8v-2a4 4 0 0 0-3-4"/></svg><span>Pengguna & akses</span></button>
       </nav>
@@ -41,7 +41,7 @@
     </aside>
     <div class="dashboard-main">
       <header class="dashboard-top">
-        <div class="top-title"><button type="button" id="menu-toggle" aria-controls="dashboard-nav" aria-expanded="false" aria-label="Menu"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><h1 id="page-title">Daftar lead</h1></div>
+        <div class="top-title"><button type="button" id="menu-toggle" aria-controls="dashboard-nav" aria-expanded="false" aria-label="Menu"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><h1 id="page-title">Dashboard</h1></div>
         <div class="actions">
           <button type="button" id="add-lead">Tambah lead</button>
         </div>
@@ -78,10 +78,18 @@
 
     <main id="replies-view" class="content" hidden>
       <div class="template-heading">
-        <h2>Waktu Balas WhatsApp</h2>
+        <h2>Ringkasan lead</h2>
         <button type="button" class="secondary" id="replies-refresh">Muat ulang</button>
       </div>
       <p id="replies-error" class="error" role="alert" hidden></p>
+      <dl class="dashboard-metrics">
+        <div><dt>Dihubungi hari ini</dt><dd data-metric="contactedToday">—</dd></div>
+        <div><dt>Lead baru hari ini</dt><dd data-metric="newToday">—</dd></div>
+        <div><dt>Berstatus belum dihubungi</dt><dd data-metric="pendingLeads">—</dd></div>
+        <div><dt>Total lead</dt><dd data-metric="totalLeads">—</dd></div>
+      </dl>
+      <p class="muted">Hari ini dihitung sejak pukul 00.00 WIB. Setiap lead dihitung sekali meski dihubungi beberapa kali.</p>
+      <h2>Waktu Balas WhatsApp</h2>
       <table>
         <thead><tr><th>Pihak yang membalas</th><th>Rata-rata waktu balas</th><th>Jumlah balasan</th></tr></thead>
         <tbody>
