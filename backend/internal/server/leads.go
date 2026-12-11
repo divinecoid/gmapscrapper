@@ -19,6 +19,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"gmapscraper/internal/phonecountry"
 	"gmapscraper/internal/scraper"
 	"gmapscraper/internal/store"
 )
@@ -373,7 +374,7 @@ func registerLeads(mux *http.ServeMux, db *store.Store) {
 		default:
 			w.Header().Set("Vary", "Accept")
 			if r.Header.Get("Accept") == "application/json" {
-				writeJSON(w, http.StatusOK, map[string]string{"phone": number})
+				writeJSON(w, http.StatusOK, map[string]string{"phone": number, "phoneCountry": phonecountry.Label(number)})
 				return
 			}
 			w.Header().Set("Cache-Control", "no-store")

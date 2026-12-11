@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
 
+	"gmapscraper/internal/phonecountry"
 	"gmapscraper/internal/scraper"
 )
 
@@ -290,12 +291,15 @@ END`
 // columns dan scanPlace harus berurutan sama.
 const columnsBeforePhone = `id, name, address, website, `
 const columnsAfterPhone = `, maps_url, created_at, contacted_at, last_contacted_at, getcontact_name, lead_type, origin, `
-const columns = columnsBeforePhone + "phone" + columnsAfterPhone + phoneType
+const contactColumns = columnsAfterPhone + phoneType + ", " + whatsappNumber
+const columns = columnsBeforePhone + "phone" + contactColumns
 
 func scanPlace(row interface{ Scan(...any) error }) (scraper.Place, error) {
 	var p scraper.Place
+	var normalizedPhone string
 	err := row.Scan(&p.ID, &p.Name, &p.Address, &p.Website, &p.Phone, &p.MapsURL, &p.CreatedAt, &p.ContactedAt, &p.LastContactedAt,
-		&p.GetcontactName, &p.LeadType, &p.Origin, &p.PhoneType)
+		&p.GetcontactName, &p.LeadType, &p.Origin, &p.PhoneType, &normalizedPhone)
+	p.PhoneCountry = phonecountry.Label(normalizedPhone)
 	p.CreatedAt = p.CreatedAt.UTC()
 	if p.ContactedAt != nil {
 		utc := p.ContactedAt.UTC()
@@ -390,7 +394,7 @@ func searchPattern(search string) string {
 func (s *Store) List(f Filter) ([]scraper.Place, error) {
 	selectedColumns := columns
 	if f.NormalizePhone {
-		selectedColumns = columnsBeforePhone + whatsappNumber + columnsAfterPhone + phoneType
+		selectedColumns = columnsBeforePhone + whatsappNumber + contactColumns
 	}
 	return s.query(`
 		SELECT `+selectedColumns+` FROM places

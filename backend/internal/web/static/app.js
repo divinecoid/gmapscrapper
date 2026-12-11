@@ -253,13 +253,21 @@ function leadRow(lead) {
 
   const phone = cell(row, "phone", "Telepon");
   if (lead.phone) {
-    phone.append(lead.phone);
+    const details = document.createElement("div");
+    details.className = "phone-details";
+    const number = document.createElement("span");
+    number.textContent = lead.phone;
+    const country = document.createElement("span");
+    country.className = "badge";
+    country.textContent = lead.phoneCountry || "Negara tidak diketahui";
+    details.append(number, country);
     if (PHONE_LABELS[lead.phoneType]) {
       const badge = document.createElement("span");
       badge.className = `badge ${lead.phoneType}`;
       badge.textContent = PHONE_LABELS[lead.phoneType];
-      phone.append(badge);
+      details.append(badge);
     }
+    phone.append(details);
     // Hanya nomor HP; membuka chat tidak mengirim pesan dan tidak mengubah status.
     if (lead.phoneType === "mobile" && isAdmin()) {
       const chat = document.createElement("a");

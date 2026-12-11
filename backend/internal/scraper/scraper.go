@@ -31,7 +31,8 @@ type Place struct {
 	LastContactedAt *time.Time `json:"lastContactedAt"`
 	// PhoneType adalah jenis nomor telepon (HP, kantor, dan seterusnya);
 	// diisi oleh penyimpanan saat data dibaca.
-	PhoneType string `json:"phoneType,omitempty"`
+	PhoneType    string `json:"phoneType,omitempty"`
+	PhoneCountry string `json:"phoneCountry,omitempty"`
 	// GetcontactName adalah nama pemilik nomor menurut Getcontact, diisi
 	// manual lewat dashboard.
 	GetcontactName string `json:"getcontactName"`

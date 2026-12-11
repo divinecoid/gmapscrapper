@@ -36,11 +36,8 @@ function reloadWhatsApp(id) {
 }
 
 function contactPhoneLabel(lead) {
-  const number = "+" + lead.phone;
-  if (lead.phoneType === "mobile") return number + " · HP";
-  if (lead.phoneType === "landline") return number + " · Kantor";
-  if (lead.phoneType === "voip") return number + " · VoIP";
-  return number + " · Lainnya";
+  const types = { mobile: "HP", landline: "Kantor", voip: "VoIP", other: "Lainnya" };
+  return ["+" + lead.phone, lead.phoneCountry || "Negara tidak diketahui", types[lead.phoneType]].filter(Boolean).join(" · ");
 }
 
 export function setupCompanion({ api, origin }) {
@@ -361,7 +358,7 @@ export function setupCompanion({ api, origin }) {
     if (chat?.lead.id !== previous?.id || chat?.lead.origin !== previous?.origin) leadTypeResult("");
     $("whatsapp-chat").hidden = !chat;
     $("whatsapp-company").textContent = chat?.lead.name || "";
-    $("whatsapp-phone").textContent = chat ? "+" + chat.lead.phone : "";
+    $("whatsapp-phone").textContent = chat ? contactPhoneLabel(listedLead(chat.lead) || chat.lead) : "";
     for (const button of introButtons) {
       button.disabled = !chat?.ready || !chat.templateId || !templateChoice || loadingChat || changingTemplate;
     }

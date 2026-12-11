@@ -14,10 +14,10 @@ document.addEventListener("click", async (event) => {
   try {
     const response = await fetch(url, { headers: { Accept: "application/json" }, cache: "no-store" });
     if (!response.ok) throw new Error("Kontak WhatsApp tidak dapat dibuka.");
-    const { phone } = await response.json();
+    const { phone, phoneCountry } = await response.json();
     if (typeof phone !== "string" || !/^[1-9][0-9]{6,14}$/.test(phone)) throw new Error("Nomor WhatsApp tidak valid.");
     const { leadType, contactedAt, getcontactName } = link.dataset;
-    const lead = { id, name, phone, leadType, getcontactName, contactedAt: contactedAt === "" ? null : contactedAt };
+    const lead = { id, name, phone, phoneCountry, leadType, getcontactName, contactedAt: contactedAt === "" ? null : contactedAt };
     const result = await chrome.runtime.sendMessage({ type: "open-lead-whatsapp", lead });
     if (result?.opened) return;
   } catch (error) {

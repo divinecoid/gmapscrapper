@@ -54,6 +54,7 @@
       selected.templateId = templateId;
       selected.followsDefault = followsDefault;
       selected.lead.leadType = lead.leadType;
+      selected.lead.phoneCountry = lead.phoneCountry;
       selected.lead.getcontactName = lead.getcontactName;
       if (selected.status !== "saving" && lead.contactedAt !== undefined) {
         selected.contactedAt = lead.contactedAt;

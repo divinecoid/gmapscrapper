@@ -76,6 +76,9 @@ func TestWhatsAppContactCountry(t *testing.T) {
 		got := make([]string, 0, len(result.Items))
 		for _, contact := range result.Items {
 			got = append(got, contact.Phone)
+			if contact.PhoneCountry == "" {
+				t.Errorf("WA Companion %s: nomor %q belum berlabel", tc.filter, contact.Phone)
+			}
 		}
 		slices.Sort(got)
 		if result.Total != len(tc.want) || !slices.Equal(got, tc.want) {
@@ -109,6 +112,9 @@ func TestWhatsAppContactCountry(t *testing.T) {
 		for _, item := range result.Items {
 			if item.PhoneType != tc.phoneType || (item.Phone != "" && !strings.HasPrefix(item.Phone, "••••")) {
 				t.Fatalf("dashboard %s: jenis atau format nomor tidak sesuai: %s %q", tc.filter, item.PhoneType, item.Phone)
+			}
+			if strings.HasPrefix(tc.filter, "country=65&") && item.PhoneCountry != "Singapura" {
+				t.Fatalf("dashboard %s: negara nomor tersamarkan = %q", tc.filter, item.PhoneCountry)
 			}
 		}
 	}

@@ -120,7 +120,9 @@ td.status label { display: flex; align-items: center; gap: 8px; cursor: pointer;
 td.status input { width: 18px; height: 18px; accent-color: var(--accent); }
 td.status small, td.name a { display: block; font-size: 12px; }
 td.status small { color: var(--muted); margin-top: 2px; }
-td.phone { white-space: nowrap; }
+.phone-details { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 5px; }
+.phone-details span:first-child { white-space: nowrap; }
+.phone-details .badge { margin-left: 0; }
 td.phone a.wa { display: block; width: fit-content; margin-top: 6px; padding: 3px 10px; border: 1px solid var(--whatsapp); border-radius: 99px; background: var(--whatsapp); color: #fff; font-size: 12px; font-weight: 600; text-decoration: none; }
 td.getcontact input { padding: 6px 8px; }
 td.getcontact input.saved { border-color: var(--ok); box-shadow: 0 0 0 1px var(--ok); }
@@ -189,7 +191,7 @@ td.status .record-contact { margin-top: 5px; padding: 3px 7px; font-size: 12px; 
 .leads-table .col-name { width: 15%; }
 .leads-table .col-type { width: 120px; }
 .leads-table .col-origin { width: 176px; }
-.leads-table .col-phone { width: 155px; }
+.leads-table .col-phone { width: 215px; }
 .leads-table .col-getcontact { width: 156px; }
 .leads-table .col-website { width: 12%; }
 .leads-table .col-created { width: 146px; }
