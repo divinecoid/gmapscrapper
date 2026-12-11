@@ -49,6 +49,10 @@ func leadFilter(r *http.Request, allowPhoneSearch bool) (store.Filter, error) {
 	case "all":
 		f.Phone = store.PhoneAll
 	case store.PhoneAll, store.PhoneMobile, store.PhoneLandline, store.PhoneOther, store.PhoneNone:
+	case store.PhoneVoIP:
+		if !allowPhoneSearch || query.Get("country") == "" {
+			return f, errors.New("filter VoIP perlu kode negara atau all")
+		}
 	default:
 		return f, errors.New("phone harus all, mobile, landline, other, atau none")
 	}

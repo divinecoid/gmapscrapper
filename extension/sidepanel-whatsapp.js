@@ -38,7 +38,8 @@ function reloadWhatsApp(id) {
 function contactPhoneLabel(lead) {
   const number = "+" + lead.phone;
   if (lead.phoneType === "mobile") return number + " · HP";
-  if (lead.phoneType === "landline") return number + (/^653\d{7}$/.test(lead.phone) ? " · VoIP" : " · Kantor");
+  if (lead.phoneType === "landline") return number + " · Kantor";
+  if (lead.phoneType === "voip") return number + " · VoIP";
   return number + " · Lainnya";
 }
 

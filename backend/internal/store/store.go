@@ -253,8 +253,9 @@ const (
 	PhoneAll      = ""
 	PhoneMobile   = "mobile"   // HP: 08..., 628..., +628...
 	PhoneLandline = "landline" // berkode area: 021..., 022..., 0251...
-	PhoneOther    = "other"    // hotline seperti 1500xxx atau 0800
-	PhoneNone     = "none"     // tidak punya nomor
+	PhoneVoIP     = "voip"
+	PhoneOther    = "other" // hotline seperti 1500xxx atau 0800
+	PhoneNone     = "none"  // tidak punya nomor
 )
 
 // phoneType classifies normalized numbers. Singapore's series 3 is IP telephony.
@@ -287,8 +288,10 @@ END`
 
 // columns dan scanPlace harus berurutan sama.
 const columnsBeforePhone = `id, name, address, website, `
-const columnsAfterPhone = `, maps_url, created_at, contacted_at, last_contacted_at, getcontact_name, lead_type, origin, ` + phoneType
-const columns = columnsBeforePhone + "phone" + columnsAfterPhone
+const columnsAfterPhone = `, maps_url, created_at, contacted_at, last_contacted_at, getcontact_name, lead_type, origin, `
+const columns = columnsBeforePhone + "phone" + columnsAfterPhone + phoneType
+
+const whatsappPhoneType = `CASE WHEN ` + whatsappNumber + ` ~ '^653[0-9]{7}$' THEN 'voip' ELSE ` + phoneType + ` END`
 
 func scanPlace(row interface{ Scan(...any) error }) (scraper.Place, error) {
 	var p scraper.Place
@@ -386,15 +389,17 @@ func searchPattern(search string) string {
 // List mengembalikan lead yang cocok, dari yang paling baru disimpan.
 func (s *Store) List(f Filter) ([]scraper.Place, error) {
 	selectedColumns := columns
+	filterPhoneType := phoneType
 	if f.WhatsAppCountry != "" {
-		selectedColumns = columnsBeforePhone + whatsappNumber + columnsAfterPhone
+		filterPhoneType = whatsappPhoneType
+		selectedColumns = columnsBeforePhone + whatsappNumber + columnsAfterPhone + filterPhoneType
 	}
 	return s.query(`
 		SELECT `+selectedColumns+` FROM places
 		WHERE `+leadConditions+`
 		  AND ($11 = '' OR ($11 = 'contacted' AND contacted_at IS NOT NULL)
 		                OR ($11 = 'new' AND contacted_at IS NULL))
-		  AND ($12 = '' OR $12 = `+phoneType+`)
+		  AND ($12 = '' OR $12 = `+filterPhoneType+`)
 		ORDER BY created_at DESC, id DESC
 		LIMIT NULLIF($13::int, 0) OFFSET $14`,
 		append(f.queryArgs(), f.Status, f.Phone, f.Limit, f.Offset)...)
@@ -416,10 +421,15 @@ func (s *Store) Counts(f Filter) (Counts, error) {
 		Status: map[string]int{"all": 0, StatusContacted: 0, StatusNew: 0},
 		Phone:  map[string]int{"all": 0, PhoneMobile: 0, PhoneLandline: 0, PhoneOther: 0, PhoneNone: 0},
 	}
+	filterPhoneType := phoneType
+	if f.WhatsAppCountry != "" {
+		filterPhoneType = whatsappPhoneType
+		c.Phone[PhoneVoIP] = 0
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)
 	defer cancel()
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT contacted_at IS NOT NULL, `+phoneType+`, COUNT(*)
+		SELECT contacted_at IS NOT NULL, `+filterPhoneType+`, COUNT(*)
 		FROM places WHERE `+leadConditions+`
 		GROUP BY 1, 2`, f.queryArgs()...)
 	if err != nil {
