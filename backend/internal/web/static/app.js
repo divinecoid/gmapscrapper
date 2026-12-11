@@ -2,7 +2,7 @@
 
 const $ = (id) => document.getElementById(id);
 
-const view = { status: "all", phone: "all", search: "", origin: "", columns: {}, page: 1 };
+const view = { status: "all", phone: "all", country: "all", search: "", origin: "", columns: {}, page: 1 };
 const leadOrigins = ["Google Maps", "Business Meeting", "Expo", "Relasi", "Website", "Media Sosial", "Lainnya"];
 const roleNames = { admin: "Admin", consultant: "Business Consultant", viewer: "Viewer" };
 const pages = ["leads", "new-lead", "templates", "replies", "history-settings", "users"];
@@ -10,7 +10,7 @@ let account = {};
 let conversation = null;
 const isAdmin = () => account.role === "admin";
 const canEdit = () => isAdmin() || account.role === "consultant";
-const PHONE_LABELS = { mobile: "HP", landline: "Kantor", other: "Lainnya" };
+const PHONE_LABELS = { mobile: "HP", landline: "Kantor", voip: "VoIP", other: "Lainnya" };
 let loadSeq = 0;
 let searchTimer = 0;
 // Nama Getcontact diedit langsung di tabel, per ID lead.
@@ -392,7 +392,7 @@ function saveName(lead, input) {
 
 function query(extra) {
   return new URLSearchParams({
-    status: view.status, phone: view.phone, origin: view.origin, q: view.search, ...view.columns, ...extra,
+    status: view.status, phone: view.phone, country: view.country, origin: view.origin, q: view.search, ...view.columns, ...extra,
   }).toString();
 }
 
@@ -411,15 +411,16 @@ async function load() {
     for (const key of ["all", "new", "contacted"]) {
       $(`count-${key}`).textContent = data.counts[key].toLocaleString("id-ID");
     }
-    for (const [key, count] of Object.entries(data.phoneCounts)) {
-      $(`phone-${key}`).textContent = count.toLocaleString("id-ID");
+    for (const key of ["all", "mobile", "landline", "voip", "other", "none"]) {
+      $(`phone-${key}`).textContent = (data.phoneCounts[key] ?? 0).toLocaleString("id-ID");
     }
     for (const lead of data.items) {
       const recent = justSaved.get(lead.id);
       if (recent && seq <= recent.seq) lead.getcontactName = recent.name;
     }
     renderRows(data.items);
-    const unfiltered = view.status === "all" && view.phone === "all" && !view.origin && !Object.values(view.columns).some(Boolean);
+    const unfiltered = view.status === "all" && view.phone === "all" && view.country === "all" &&
+      !view.origin && !Object.values(view.columns).some(Boolean);
     message("empty", data.items.length ? ""
       : view.search ? "Tidak ada lead yang cocok dengan pencarian."
       : unfiltered ? "Belum ada lead."
@@ -636,8 +637,8 @@ $("template-form").addEventListener("submit", saveTemplate);
 $("template-cancel").addEventListener("click", closeTemplateForm);
 $("template-delete").addEventListener("click", deleteTemplate);
 $("refresh").addEventListener("click", load);
-// Dua kelompok tombol saringan: status kontak dan jenis nomor.
-for (const key of ["status", "phone"]) {
+// Tombol dan pilihan saringan memakai nilai yang sama.
+for (const key of ["status", "phone", "country"]) {
   const buttons = document.querySelectorAll(`[data-${key}]`);
   const select = $(key + "-filter");
   function apply(value) {

@@ -33,6 +33,7 @@ func TestPhoneType(t *testing.T) {
 		// Nomor lokal tanpa kode area yang kebetulan diawali 628.
 		{"6281234", store.PhoneOther},
 		{"+1 415 555 0100", store.PhoneOther},
+		{"+65 3123 4567", store.PhoneVoIP},
 		{"", store.PhoneNone},
 		{"-", store.PhoneNone},
 	}
@@ -65,7 +66,7 @@ func TestPhoneType(t *testing.T) {
 	if err != nil || !maps.Equal(counts.Phone, want) {
 		t.Errorf("jumlah per jenis %v %v, want %v", counts.Phone, err, want)
 	}
-	for _, phone := range []string{store.PhoneMobile, store.PhoneLandline, store.PhoneOther, store.PhoneNone} {
+	for _, phone := range []string{store.PhoneMobile, store.PhoneLandline, store.PhoneVoIP, store.PhoneOther, store.PhoneNone} {
 		list, err := s.List(store.Filter{Phone: phone})
 		if err != nil || len(list) != want[phone] {
 			t.Errorf("saring %s: %d %v, want %d", phone, len(list), err, want[phone])

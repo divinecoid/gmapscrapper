@@ -48,13 +48,9 @@ func leadFilter(r *http.Request, allowPhoneSearch bool) (store.Filter, error) {
 	switch f.Phone {
 	case "all":
 		f.Phone = store.PhoneAll
-	case store.PhoneAll, store.PhoneMobile, store.PhoneLandline, store.PhoneOther, store.PhoneNone:
-	case store.PhoneVoIP:
-		if !allowPhoneSearch || query.Get("country") == "" {
-			return f, errors.New("filter VoIP perlu kode negara atau all")
-		}
+	case store.PhoneAll, store.PhoneMobile, store.PhoneLandline, store.PhoneVoIP, store.PhoneOther, store.PhoneNone:
 	default:
-		return f, errors.New("phone harus all, mobile, landline, other, atau none")
+		return f, errors.New("phone harus all, mobile, landline, voip, other, atau none")
 	}
 	switch f.Status {
 	case "all":
@@ -80,11 +76,13 @@ func leadFilter(r *http.Request, allowPhoneSearch bool) (store.Filter, error) {
 	if f.Origin != "" && !store.ValidLeadOrigin(f.Origin) {
 		return f, errors.New("asal lead tidak valid")
 	}
-	if country := query.Get("country"); country != "" && allowPhoneSearch {
+	if country := query.Get("country"); country != "" {
 		if country != "all" && !callingCode.MatchString(country) {
 			return f, errors.New("kode negara tidak valid")
 		}
-		f.WhatsAppCountry = country
+		if country != "all" || allowPhoneSearch {
+			f.Country = country
+		}
 	}
 	return f, nil
 }
@@ -186,9 +184,10 @@ func registerLeads(mux *http.ServeMux, db *store.Store) {
 			return
 		}
 		// Extensions without a country filter expect Indonesian mobiles.
-		if allowFullPhone && filter.WhatsAppCountry == "" && filter.Phone == store.PhoneMobile {
-			filter.WhatsAppCountry = "62"
+		if allowFullPhone && filter.Country == "" && filter.Phone == store.PhoneMobile {
+			filter.Country = "62"
 		}
+		filter.NormalizePhone = allowFullPhone && filter.Country != ""
 		page := 1
 		if raw := r.URL.Query().Get("page"); raw != "" {
 			if page, err = strconv.Atoi(raw); err != nil || page < 1 || page > 1_000_000 {
@@ -219,7 +218,7 @@ func registerLeads(mux *http.ServeMux, db *store.Store) {
 			Counts      map[string]int  `json:"counts"`
 			PhoneCounts map[string]int  `json:"phoneCounts"`
 			Country     string          `json:"country,omitempty"`
-		}{items, total, page, leadsPageSize, counts.Status, counts.Phone, filter.WhatsAppCountry})
+		}{items, total, page, leadsPageSize, counts.Status, counts.Phone, filter.Country})
 	}
 	mux.HandleFunc("GET /api/leads", func(w http.ResponseWriter, r *http.Request) { list(w, r, false) })
 	mux.HandleFunc("GET /api/leads/contacts", func(w http.ResponseWriter, r *http.Request) { list(w, r, true) })

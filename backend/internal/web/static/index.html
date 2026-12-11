@@ -140,13 +140,27 @@
       <nav class="chips" aria-label="Saring jenis nomor">
         <span class="muted">Nomor:</span>
         <button type="button" data-phone="all" aria-pressed="true">Semua <strong id="phone-all">-</strong></button>
-        <button type="button" data-phone="mobile" aria-pressed="false">HP (08 / 628) <strong id="phone-mobile">-</strong></button>
-        <button type="button" data-phone="landline" aria-pressed="false">Kantor (021 dll.) <strong id="phone-landline">-</strong></button>
+        <button type="button" data-phone="mobile" aria-pressed="false">HP <strong id="phone-mobile">-</strong></button>
+        <button type="button" data-phone="landline" aria-pressed="false">Kantor <strong id="phone-landline">-</strong></button>
+        <button type="button" data-phone="voip" aria-pressed="false">VoIP <strong id="phone-voip">-</strong></button>
         <button type="button" data-phone="other" aria-pressed="false">Lainnya <strong id="phone-other">-</strong></button>
         <button type="button" data-phone="none" aria-pressed="false">Tanpa nomor <strong id="phone-none">-</strong></button>
       </nav>
 
       <div class="toolbar">
+        <label class="country-filter">Negara nomor telepon
+          <select id="country-filter">
+            <option value="all">Semua negara</option>
+            <option value="62">Indonesia (+62)</option>
+            <option value="65">Singapura (+65)</option>
+            <option value="60">Malaysia (+60)</option>
+            <option value="66">Thailand (+66)</option>
+            <option value="63">Filipina (+63)</option>
+            <option value="84">Vietnam (+84)</option>
+            <option value="673">Brunei (+673)</option>
+            <option value="61">Australia (+61)</option>
+          </select>
+        </label>
         <input id="search" type="search" maxlength="200" placeholder="Cari nama bisnis atau alamat" aria-label="Cari lead">
         <button type="button" id="refresh" class="secondary">Muat ulang</button>
         <button type="button" id="export-xlsx" class="secondary">Excel</button>
@@ -164,7 +178,7 @@
             <th scope="col" class="col-type"><span>Tipe lead</span></th>
             <th scope="col" class="col-origin"><span>Asal lead</span><select id="origin-filter" aria-label="Saring asal lead"></select></th>
             <th scope="col" class="col-address"><span>Alamat</span><input data-column="address" type="search" maxlength="200" placeholder="Cari alamat" aria-label="Saring alamat"></th>
-            <th scope="col" class="col-phone"><span>Telepon</span><select id="phone-filter" aria-label="Saring jenis telepon"><option value="all">Semua</option><option value="mobile">HP</option><option value="landline">Kantor</option><option value="other">Lainnya</option><option value="none">Tanpa nomor</option></select></th>
+            <th scope="col" class="col-phone"><span>Telepon</span><select id="phone-filter" aria-label="Saring jenis telepon"><option value="all">Semua</option><option value="mobile">HP</option><option value="landline">Kantor</option><option value="voip">VoIP</option><option value="other">Lainnya</option><option value="none">Tanpa nomor</option></select></th>
             <th scope="col" class="col-getcontact"><span>Nama Getcontact</span><input data-column="getcontact" type="search" maxlength="200" placeholder="Cari nama" aria-label="Saring nama Getcontact"></th>
             <th scope="col" class="col-website"><span>Website</span><input data-column="website" type="search" maxlength="200" placeholder="Cari website" aria-label="Saring website"></th>
             <th scope="col" class="col-created"><span>Tanggal dibuat</span><input data-column="created" type="date" aria-label="Saring tanggal dibuat"></th>

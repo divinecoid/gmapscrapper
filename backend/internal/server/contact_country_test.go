@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"gmapscraper/internal/scraper"
@@ -83,5 +84,38 @@ func TestWhatsAppContactCountry(t *testing.T) {
 	}
 	if res := b.do(http.MethodGet, "/api/leads/contacts?country=SG", ""); res.Code != http.StatusBadRequest {
 		t.Fatalf("kode negara tidak valid: %d", res.Code)
+	}
+	for _, tc := range []struct {
+		filter, phoneType string
+		want              int
+	}{
+		{"country=65&phone=mobile&status=new", "mobile", 1},
+		{"country=65&phone=landline", "landline", 1},
+		{"country=65&phone=voip", "voip", 1},
+		{"country=all&phone=none", "none", 1},
+	} {
+		res := b.do(http.MethodGet, "/api/leads?"+tc.filter, "")
+		var result struct {
+			Items       []scraper.Place
+			Total       int
+			PhoneCounts map[string]int
+		}
+		if err := json.Unmarshal(res.Body.Bytes(), &result); res.Code != http.StatusOK || err != nil {
+			t.Fatalf("dashboard %s: %d %s %v", tc.filter, res.Code, res.Body, err)
+		}
+		if result.Total != tc.want || len(result.Items) != tc.want || result.PhoneCounts[tc.phoneType] != tc.want {
+			t.Fatalf("dashboard %s: total=%d items=%d counts=%v", tc.filter, result.Total, len(result.Items), result.PhoneCounts)
+		}
+		for _, item := range result.Items {
+			if item.PhoneType != tc.phoneType || (item.Phone != "" && !strings.HasPrefix(item.Phone, "••••")) {
+				t.Fatalf("dashboard %s: jenis atau format nomor tidak sesuai: %s %q", tc.filter, item.PhoneType, item.Phone)
+			}
+		}
+	}
+	res := b.do(http.MethodGet, "/api/leads/export?format=csv&country=65&phone=voip", "")
+	csv := res.Body.String()
+	if res.Code != http.StatusOK || !strings.Contains(csv, "Kontak 4") || strings.Contains(csv, "Kontak 3") ||
+		strings.Contains(csv, "+65 3123 4567") || strings.Contains(csv, "6531234567") {
+		t.Fatalf("ekspor VoIP Singapura: %d %s", res.Code, csv)
 	}
 }

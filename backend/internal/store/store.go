@@ -262,7 +262,8 @@ const (
 const phoneType = `CASE
 	WHEN phone !~ '[0-9]' THEN 'none'
 	WHEN ` + whatsappNumber + ` ~ '^(628[1235789][0-9]{6,}|65[89][0-9]{7}|601[0-9]{8,9})$' THEN 'mobile'
-	WHEN ` + whatsappNumber + ` ~ '^(62[2-79][0-9]{6,}|65[36][0-9]{7}|60[3-9][0-9]{7,8})$' THEN 'landline'
+	WHEN ` + whatsappNumber + ` ~ '^653[0-9]{7}$' THEN 'voip'
+	WHEN ` + whatsappNumber + ` ~ '^(62[2-79][0-9]{6,}|656[0-9]{7}|60[3-9][0-9]{7,8})$' THEN 'landline'
 	ELSE 'other'
 END`
 
@@ -290,8 +291,6 @@ END`
 const columnsBeforePhone = `id, name, address, website, `
 const columnsAfterPhone = `, maps_url, created_at, contacted_at, last_contacted_at, getcontact_name, lead_type, origin, `
 const columns = columnsBeforePhone + "phone" + columnsAfterPhone + phoneType
-
-const whatsappPhoneType = `CASE WHEN ` + whatsappNumber + ` ~ '^653[0-9]{7}$' THEN 'voip' ELSE ` + phoneType + ` END`
 
 func scanPlace(row interface{ Scan(...any) error }) (scraper.Place, error) {
 	var p scraper.Place
@@ -349,7 +348,8 @@ type Filter struct {
 	Name, Address, Getcontact, Website string
 	CreatedDay                         string // YYYY-MM-DD di zona Asia/Jakarta
 	Phone                              string // PhoneAll atau salah satu jenis nomor
-	WhatsAppCountry                    string // "all", kode telepon negara, atau kosong tanpa filter WhatsApp
+	Country                            string // kode telepon negara, "all" untuk nomor internasional, atau kosong
+	NormalizePhone                     bool   // kembalikan nomor internasional untuk WA Companion
 	LeadType                           string // kosong berarti semua tipe
 	Origin                             string // kosong berarti semua asal
 	Limit                              int    // 0 berarti semua
@@ -373,7 +373,7 @@ const leadConditions = `($1 = '' OR name ILIKE $1 OR address ILIKE $1 OR ($2::bo
 func (f Filter) queryArgs() []any {
 	return []any{searchPattern(f.Search), !f.HidePhoneSearch, f.LeadType, f.Origin,
 		searchPattern(f.Name), searchPattern(f.Address), searchPattern(f.Getcontact),
-		searchPattern(f.Website), f.CreatedDay, f.WhatsAppCountry}
+		searchPattern(f.Website), f.CreatedDay, f.Country}
 }
 
 // searchPattern mengubah kata pencarian menjadi pola ILIKE; "%" dan "_" dari
@@ -389,17 +389,15 @@ func searchPattern(search string) string {
 // List mengembalikan lead yang cocok, dari yang paling baru disimpan.
 func (s *Store) List(f Filter) ([]scraper.Place, error) {
 	selectedColumns := columns
-	filterPhoneType := phoneType
-	if f.WhatsAppCountry != "" {
-		filterPhoneType = whatsappPhoneType
-		selectedColumns = columnsBeforePhone + whatsappNumber + columnsAfterPhone + filterPhoneType
+	if f.NormalizePhone {
+		selectedColumns = columnsBeforePhone + whatsappNumber + columnsAfterPhone + phoneType
 	}
 	return s.query(`
 		SELECT `+selectedColumns+` FROM places
 		WHERE `+leadConditions+`
 		  AND ($11 = '' OR ($11 = 'contacted' AND contacted_at IS NOT NULL)
 		                OR ($11 = 'new' AND contacted_at IS NULL))
-		  AND ($12 = '' OR $12 = `+filterPhoneType+`)
+		  AND ($12 = '' OR $12 = `+phoneType+`)
 		ORDER BY created_at DESC, id DESC
 		LIMIT NULLIF($13::int, 0) OFFSET $14`,
 		append(f.queryArgs(), f.Status, f.Phone, f.Limit, f.Offset)...)
@@ -419,17 +417,12 @@ type Counts struct {
 func (s *Store) Counts(f Filter) (Counts, error) {
 	c := Counts{
 		Status: map[string]int{"all": 0, StatusContacted: 0, StatusNew: 0},
-		Phone:  map[string]int{"all": 0, PhoneMobile: 0, PhoneLandline: 0, PhoneOther: 0, PhoneNone: 0},
-	}
-	filterPhoneType := phoneType
-	if f.WhatsAppCountry != "" {
-		filterPhoneType = whatsappPhoneType
-		c.Phone[PhoneVoIP] = 0
+		Phone:  map[string]int{"all": 0, PhoneMobile: 0, PhoneLandline: 0, PhoneVoIP: 0, PhoneOther: 0, PhoneNone: 0},
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)
 	defer cancel()
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT contacted_at IS NOT NULL, `+filterPhoneType+`, COUNT(*)
+		SELECT contacted_at IS NOT NULL, `+phoneType+`, COUNT(*)
 		FROM places WHERE `+leadConditions+`
 		GROUP BY 1, 2`, f.queryArgs()...)
 	if err != nil {

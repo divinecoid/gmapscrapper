@@ -109,6 +109,7 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 .badge.mobile { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
 .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
 .toolbar input { flex: 1 1 260px; width: auto; }
+.country-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .notice { padding: 8px 12px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent-soft); }
 
 table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--border); }
